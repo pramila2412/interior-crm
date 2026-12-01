@@ -230,6 +230,13 @@ const createRoutes = (Model, path) => {
         await Project.findByIdAndUpdate(updated.projectId, { status: 'Installation' });
       }
 
+      if (path === '/api/payments' && oldDoc.status !== 'COMPLETED' && updated.status === 'COMPLETED' && !updated.paidAt) {
+        const PaymentModel = require('./models/Payment');
+        const paidAt = new Date().toISOString();
+        await PaymentModel.findByIdAndUpdate(updated._id, { paidAt });
+        updated.paidAt = paidAt;
+      }
+
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -261,6 +268,77 @@ createRoutes(InventoryItem, '/api/inventory');
 createRoutes(Payment, '/api/payments');
 createRoutes(PublicService, '/api/public-services');
 createRoutes(CalendarEvent, '/api/calendar');
+
+// Public Client Portal endpoint (safe customer-facing project bundle)
+app.get('/api/portal/:id', async (req, res) => {
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const [customer, quotations, orders, productionJobs, installations, payments] = await Promise.all([
+      Customer.findOne({ name: project.customerName }),
+      Quotation.find({ projectId: project._id.toString(), status: { $in: ['SENT', 'APPROVED'] } }).sort({ createdAt: -1 }),
+      Order.find({ projectId: project._id.toString() }).sort({ createdAt: -1 }),
+      ProductionJob.find({ projectId: project._id.toString() }).sort({ createdAt: -1 }),
+      Installation.find({ projectId: project._id.toString() }).sort({ createdAt: -1 }),
+      Payment.find({ projectId: project._id.toString() }).sort({ createdAt: 1 }),
+    ]);
+
+    res.json({
+      project,
+      customer: customer ? {
+        name: customer.name,
+        phone: customer.phone,
+        address: customer.address,
+        service: customer.service,
+      } : { name: project.customerName, phone: '', address: '', service: project.category },
+      studio: {
+        name: 'AuraDesign',
+        phone: '+91 98765 43210',
+        email: 'hello@auradesign.in',
+        address: 'MG Road, Ernakulam, Kerala 682016',
+      },
+      quotations,
+      orders,
+      productionJobs,
+      installations,
+      payments,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/portal/:projectId/quotations/:quoteId/approve', async (req, res) => {
+  try {
+    const { projectId, quoteId } = req.params;
+    const quote = await Quotation.findOne({ _id: quoteId, projectId });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found for this project' });
+
+    const wasApproved = quote.status === 'APPROVED';
+    quote.status = 'APPROVED';
+    await quote.save();
+
+    if (!wasApproved) {
+      await Order.create({
+        poNumber: `PO-${Date.now().toString().slice(-6)}`,
+        projectId: quote.projectId,
+        projectName: quote.projectName,
+        customerName: quote.customerName,
+        itemsCount: quote.items ? quote.items.length : 1,
+        vendor: 'Pending Assignment',
+        date: new Date().toISOString().split('T')[0],
+        amount: quote.total * 0.4,
+        status: 'PROCESSING',
+        expectedDelivery: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+      });
+    }
+
+    res.json({ success: true, quotation: quote });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

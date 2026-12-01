@@ -21,6 +21,8 @@
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
     "clsx": "^2.1.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.46.0",
     "react-router-dom": "^7.18.3",
     "recharts": "^3.10.1",

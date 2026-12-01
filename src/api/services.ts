@@ -1,4 +1,4 @@
-import type { Customer, CustomerStatus, User, PublicService, Project, ProjectStatus, Task, TaskStatus, Quotation, QuotationStatus, Order, OrderStatus, ProductionJob, ProductionStage, Installation, InstallationStatus, InventoryItem, Payment, PaymentStatus, CalendarEvent } from './db';
+import type { Customer, CustomerStatus, User, PublicService, Project, ProjectStatus, Task, TaskStatus, Quotation, QuotationStatus, Order, OrderStatus, ProductionJob, ProductionStage, Installation, InstallationStatus, InventoryItem, Payment, PaymentStatus, CalendarEvent, PortalData } from './db';
 
 // Use Render backend in production, fallback to localhost for local development
 const API_URL = import.meta.env.PROD 
@@ -117,3 +117,55 @@ export const getCalendarEvents = async (): Promise<CalendarEvent[]> => fetchAPI(
 export const addCalendarEvent = async (event: Omit<CalendarEvent, 'id'>): Promise<CalendarEvent> => fetchAPI('/calendar', { method: 'POST', body: JSON.stringify(event) });
 export const updateCalendarEvent = async (id: string, event: Partial<CalendarEvent>): Promise<CalendarEvent> => fetchAPI(`/calendar/${id}`, { method: 'PATCH', body: JSON.stringify(event) });
 export const deleteCalendarEvent = async (id: string): Promise<void> => fetchAPI(`/calendar/${id}`, { method: 'DELETE' });
+
+const DEFAULT_STUDIO = {
+  name: 'AuraDesign',
+  phone: '+91 98765 43210',
+  email: 'hello@auradesign.in',
+  address: 'MG Road, Ernakulam, Kerala 682016',
+};
+
+export const getPortalProject = async (id: string): Promise<PortalData> => {
+  try {
+    return await fetchAPI(`/portal/${id}`);
+  } catch {
+    const project = await getProjectById(id);
+    if (!project) {
+      throw new Error('Project not found');
+    }
+    const [customers, quotations, orders, productionJobs, installations, payments] = await Promise.all([
+      getCustomers().catch(() => [] as Customer[]),
+      getQuotations().catch(() => [] as Quotation[]),
+      getOrders().catch(() => [] as Order[]),
+      getProductionJobs().catch(() => [] as ProductionJob[]),
+      getInstallations().catch(() => [] as Installation[]),
+      getPayments().catch(() => [] as Payment[]),
+    ]);
+    const matchedCustomer = customers.find(c => c.name === project.customerName);
+    return {
+      project,
+      customer: matchedCustomer
+        ? {
+            name: matchedCustomer.name,
+            phone: matchedCustomer.phone,
+            address: matchedCustomer.address,
+            service: matchedCustomer.service,
+          }
+        : { name: project.customerName, service: project.category },
+      studio: DEFAULT_STUDIO,
+      quotations: quotations.filter(q => q.projectId === id && (q.status === 'SENT' || q.status === 'APPROVED')),
+      orders: orders.filter(o => o.projectId === id),
+      productionJobs: productionJobs.filter(j => j.projectId === id),
+      installations: installations.filter(i => i.projectId === id),
+      payments: payments.filter(p => p.projectId === id),
+    };
+  }
+};
+
+export const approvePortalQuotation = async (projectId: string, quoteId: string): Promise<void> => {
+  try {
+    await fetchAPI(`/portal/${projectId}/quotations/${quoteId}/approve`, { method: 'PATCH' });
+  } catch {
+    await updateQuotationStatus(quoteId, 'APPROVED');
+  }
+};

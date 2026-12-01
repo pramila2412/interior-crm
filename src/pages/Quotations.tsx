@@ -3,6 +3,7 @@ import { getQuotations, addQuotation, updateQuotationStatus, updateQuotation, ge
 import { type Quotation, type QuotationStatus, type LineItem, type Project } from '../api/db';
 import { FileText, Plus, Trash2, Download, FileEdit, IndianRupee, ArrowLeft } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
+import { downloadQuotationPdf } from '../lib/quotationPdf';
 
 export function Quotations() {
   const [quotations, setQuotations] = useState<Quotation[]>([]);
@@ -171,7 +172,7 @@ export function Quotations() {
                         <button 
                           className="p-2 text-muted hover:text-[#10b981] bg-background border border-border rounded-lg transition-colors"
                           title="Download PDF"
-                          onClick={() => alert('PDF generation is mocked.')}
+                          onClick={() => downloadQuotationPdf(quote)}
                         >
                           <Download className="w-4 h-4" />
                         </button>

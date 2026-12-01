@@ -84,10 +84,13 @@ export type Quotation = {
 export type OrderStatus = 'PROCESSING' | 'READY' | 'DELIVERED';
 export type Order = {
   id: string;
+  poNumber?: string;
   projectId: string;
   projectName: string;
   customerName: string;
+  vendor?: string;
   date: string;
+  expectedDelivery?: string;
   status: OrderStatus;
   amount: number;
   itemsCount: number;
@@ -96,21 +99,30 @@ export type Order = {
 export type ProductionStage = 'IN_PROGRESS' | 'COMPLETED';
 export type ProductionJob = {
   id: string;
+  jobName?: string;
   projectId: string;
   projectName: string;
+  customerName?: string;
+  priority?: string;
+  startDate?: string;
+  deadline?: string;
   assigneeName?: string;
   stage: ProductionStage;
 };
 
-export type InstallationStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED';
+export type InstallationStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'RESCHEDULED';
 export type Installation = {
   id: string;
   projectId: string;
   projectName: string;
   customerName: string;
-  assigneeName: string;
+  assigneeName?: string;
+  teamLead?: string;
+  address?: string;
+  timeSlot?: string;
   scheduledDate: string;
   status: InstallationStatus;
+  notes?: string;
 };
 
 export type InventoryCategory = 'FABRIC' | 'HARDWARE' | 'ACCESSORY';
@@ -134,7 +146,29 @@ export type Payment = {
   type: PaymentType;
   amount: number;
   dueDate: string;
+  paidAt?: string;
   status: PaymentStatus;
+};
+
+export type PortalData = {
+  project: Project;
+  customer: {
+    name: string;
+    phone?: string;
+    address?: string;
+    service?: string;
+  };
+  studio: {
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+  };
+  quotations: Quotation[];
+  orders: Order[];
+  productionJobs: ProductionJob[];
+  installations: Installation[];
+  payments: Payment[];
 };
 
 export type CalendarEvent = {

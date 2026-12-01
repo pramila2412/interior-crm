@@ -29,6 +29,7 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/track/:id" element={<TrackProject />} />
+        <Route path="/portal/:id" element={<TrackProject />} />
         <Route path="/admin" element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="projects" element={<Projects />} />

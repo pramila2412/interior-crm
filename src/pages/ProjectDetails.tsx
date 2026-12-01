@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getProjectById, updateProjectStatus, getQuotations, getOrders, getProductionJobs, getInstallations } from '../api/services';
 import { type Project, type ProjectStatus, type Quotation, type Order, type ProductionJob, type Installation } from '../api/db';
-import { ArrowLeft, Calendar, IndianRupee, Activity, FolderKanban, Briefcase, Link } from 'lucide-react';
+import { ArrowLeft, Calendar, IndianRupee, Activity, FolderKanban, Briefcase, Link, Check, ExternalLink } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { Modal } from '../components/ui/Modal';
 
@@ -18,6 +18,9 @@ export function ProjectDetails() {
   const [installations, setInstallations] = useState<Installation[]>([]);
   const [loading, setLoading] = useState(true);
   const [showLinkModal, setShowLinkModal] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const portalUrl = project ? `${window.location.origin}/portal/${project.id}` : '';
 
   useEffect(() => {
     if (id) {
@@ -93,14 +96,19 @@ export function ProjectDetails() {
         <div className="flex items-center gap-3 flex-wrap md:flex-nowrap">
           <button
             onClick={() => {
-              const url = `${window.location.origin}/track/${project.id}`;
-              navigator.clipboard.writeText(url);
+              navigator.clipboard.writeText(portalUrl);
+              setCopiedLink(true);
+              setTimeout(() => setCopiedLink(false), 2000);
               setShowLinkModal(true);
             }}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm bg-background border border-border rounded-lg text-muted hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+            className={`flex items-center gap-2 px-3 py-1.5 text-sm border rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              copiedLink
+                ? 'bg-green-50 text-green-700 border-green-200'
+                : 'bg-background border-border text-muted hover:text-foreground'
+            }`}
           >
-            <Link className="w-4 h-4 shrink-0" />
-            Copy Tracking Link
+            {copiedLink ? <Check className="w-4 h-4 shrink-0" /> : <Link className="w-4 h-4 shrink-0" />}
+            {copiedLink ? 'Copied Link' : 'Share Portal'}
           </button>
           <span className="text-sm font-medium text-muted whitespace-nowrap shrink-0">Current Status:</span>
           <SelectInput 
@@ -276,19 +284,30 @@ export function ProjectDetails() {
       <Modal 
         isOpen={showLinkModal} 
         onClose={() => setShowLinkModal(false)}
-        title="Link Copied"
+        title="Client Portal Link Copied"
       >
         <div className="space-y-4">
-          <p className="text-muted">
-            The tracking link has been successfully copied to your clipboard. 
-            You can now paste it into WhatsApp or an email to share with the customer.
+          <p className="text-muted text-sm">
+            The public client portal link has been copied to your clipboard. Share it via WhatsApp or email so your client can track live status, download quotation PDFs, approve estimates, and pay online.
           </p>
-          <div className="flex justify-end pt-4">
+          <div className="p-3 bg-secondary/40 border border-border rounded-lg text-xs font-mono text-foreground break-all">
+            {portalUrl}
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <a
+              href={`/portal/${project.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-border bg-background text-foreground font-medium rounded-lg hover:bg-secondary transition-colors text-sm"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Open Portal
+            </a>
             <button 
               onClick={() => setShowLinkModal(false)}
-              className="px-6 py-2 bg-primary text-primary-foreground font-medium rounded-lg hover:bg-primary/90 transition-colors shadow-sm"
+              className="px-6 py-2 bg-primary text-primary-foreground font-medium rounded-lg hover:bg-primary/90 transition-colors shadow-sm text-sm"
             >
-              Okay
+              Done
             </button>
           </div>
         </div>

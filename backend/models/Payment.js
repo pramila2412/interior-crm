@@ -7,6 +7,7 @@ const paymentSchema = new mongoose.Schema({
   type: { type: String, default: 'ADVANCE' }, // 'ADVANCE' | 'FINAL'
   amount: { type: Number, default: 0 },
   dueDate: String,
+  paidAt: String,
   status: { type: String, default: 'PENDING' } // 'PENDING' | 'COMPLETED' | 'OVERDUE'
 }, { timestamps: true });
 
