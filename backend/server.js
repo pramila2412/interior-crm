@@ -121,13 +121,21 @@ const createRoutes = (Model, path) => {
     try {
       const payload = { ...req.body };
 
-      // Enforce unique normalized email for staff/user creation
-      if (path === '/api/users' && payload.email) {
-        const normalizedEmail = payload.email.trim().toLowerCase();
-        payload.email = normalizedEmail;
-        const existing = await User.findOne({ email: normalizedEmail });
-        if (existing) {
-          return res.status(409).json({ error: 'A staff account with this email already exists.' });
+      // Enforce unique normalized email and single Superadmin rule
+      if (path === '/api/users') {
+        if (payload.role === 'Superadmin') {
+          const existingSuperadmin = await User.findOne({ role: 'Superadmin' });
+          if (existingSuperadmin) {
+            return res.status(400).json({ error: 'Only one Superadmin account is allowed.' });
+          }
+        }
+        if (payload.email) {
+          const normalizedEmail = payload.email.trim().toLowerCase();
+          payload.email = normalizedEmail;
+          const existing = await User.findOne({ email: normalizedEmail });
+          if (existing) {
+            return res.status(409).json({ error: 'A staff account with this email already exists.' });
+          }
         }
       }
 

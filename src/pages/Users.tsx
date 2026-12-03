@@ -5,7 +5,7 @@ import { UserPlus, Trash2, Store, ShieldAlert } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { getStoredUser } from '../lib/auth';
 
-const ALL_ROLES: Role[] = ['Sales', 'Installation', 'HR', 'Admin', 'Superadmin'];
+const STAFF_ROLES: Role[] = ['Sales', 'Installation', 'HR', 'Admin'];
 
 export function Users() {
   const currentUser = getStoredUser();
@@ -211,7 +211,7 @@ export function Users() {
                     <option value="" disabled>
                       Select role...
                     </option>
-                    {ALL_ROLES.map((r) => (
+                    {STAFF_ROLES.map((r) => (
                       <option key={r} value={r}>
                         {r === 'Installation' ? 'Installation Person' : r === 'Sales' ? 'Sales Person' : r}
                       </option>
@@ -290,13 +290,15 @@ export function Users() {
                       </td>
                       {isSuperadmin && (
                         <td className="p-4 text-right">
-                          <button
-                            onClick={() => handleDelete(user.id)}
-                            className="p-2 text-muted hover:text-terracotta transition-colors rounded-md hover:bg-terracotta/10 inline-flex"
-                            title="Delete User"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {user.role !== 'Superadmin' && (
+                            <button
+                              onClick={() => handleDelete(user.id)}
+                              className="p-2 text-muted hover:text-terracotta transition-colors rounded-md hover:bg-terracotta/10 inline-flex"
+                              title="Delete User"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </td>
                       )}
                     </tr>
