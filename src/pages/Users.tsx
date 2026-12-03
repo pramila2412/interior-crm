@@ -50,8 +50,15 @@ export function Users() {
       return;
     }
 
-    if (!validateEmail(email.trim())) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!validateEmail(normalizedEmail)) {
       setEmailError('Please enter a valid email address.');
+      return;
+    }
+
+    if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+      setEmailError('A staff account with this email already exists.');
       return;
     }
 
@@ -63,7 +70,7 @@ export function Users() {
     try {
       await addUser({
         name: name.trim(),
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         password,
         phone: phone.trim(),
         role,

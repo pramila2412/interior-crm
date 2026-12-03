@@ -121,6 +121,16 @@ const createRoutes = (Model, path) => {
     try {
       const payload = { ...req.body };
 
+      // Enforce unique normalized email for staff/user creation
+      if (path === '/api/users' && payload.email) {
+        const normalizedEmail = payload.email.trim().toLowerCase();
+        payload.email = normalizedEmail;
+        const existing = await User.findOne({ email: normalizedEmail });
+        if (existing) {
+          return res.status(409).json({ error: 'A staff account with this email already exists.' });
+        }
+      }
+
       // Auto-sync installation assignees, customer phone & address
       if (path === '/api/installations') {
         if (Array.isArray(payload.assignees) && payload.assignees.length > 0) {
@@ -140,6 +150,9 @@ const createRoutes = (Model, path) => {
       const saved = await newItem.save();
       res.status(201).json(saved);
     } catch (err) {
+      if (err.code === 11000) {
+        return res.status(409).json({ error: 'A staff account with this email already exists.' });
+      }
       res.status(400).json({ error: err.message });
     }
   });
