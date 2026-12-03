@@ -45,7 +45,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { label: 'Project Calendar', path: '/admin/calendar', icon: Calendar, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation', 'Manager'] },
   { label: 'Leave Management', path: '/admin/leaves', icon: CalendarOff, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation'] },
   { label: 'Manage Web Services', path: '/admin/services', icon: Settings2, roles: ['Superadmin', 'Admin'] },
-  { label: 'Staff Management', path: '/admin/users', icon: UserSquare2, roles: ['Superadmin', 'Admin', 'HR'] },
+  { label: 'Staff Management', path: '/admin/users', icon: UserSquare2, roles: ['Superadmin', 'HR'] },
 ];
 
 interface SidebarProps {

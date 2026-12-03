@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getUsers, addUser, deleteUser } from '../api/services';
 import type { User, Role, UserShop } from '../api/db';
-import { UserPlus, Trash2, Store } from 'lucide-react';
+import { UserPlus, Trash2, Store, ShieldAlert } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { getStoredUser } from '../lib/auth';
 
@@ -9,18 +9,19 @@ const ALL_ROLES: Role[] = ['Sales', 'Installation', 'HR', 'Admin', 'Superadmin']
 
 export function Users() {
   const currentUser = getStoredUser();
+  const isSuperadmin = currentUser?.role === 'Superadmin';
+
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Form state
+  // Form state — strictly empty defaults (no prefilled password, role, or shop)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('admin123');
+  const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
-  const [role, setRole] = useState<Role>('Sales');
-  const [shop, setShop] = useState<UserShop>(
-    currentUser?.role === 'Admin' && currentUser.shop !== 'Both' ? currentUser.shop : 'Weaves'
-  );
+  const [role, setRole] = useState<Role | ''>('');
+  const [shop, setShop] = useState<UserShop | ''>('');
+  const [formError, setFormError] = useState('');
   const [emailError, setEmailError] = useState('');
 
   useEffect(() => {
@@ -38,43 +39,45 @@ export function Users() {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue);
   };
 
-  const handleRoleChange = (newRole: Role) => {
-    setRole(newRole);
-    if (newRole === 'Superadmin' || newRole === 'HR' || newRole === 'Installation') {
-      setShop('Both');
-    } else if (shop === 'Both') {
-      setShop(currentUser?.role === 'Admin' && currentUser.shop !== 'Both' ? currentUser.shop : 'Weaves');
-    }
-  };
-
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isSuperadmin) return;
     setEmailError('');
-    if (!name || !email) return;
+    setFormError('');
 
-    if (!validateEmail(email)) {
+    if (!name.trim() || !email.trim() || !password || !role || !shop) {
+      setFormError('Please fill in name, email, password, role, and shop.');
+      return;
+    }
+
+    if (!validateEmail(email.trim())) {
       setEmailError('Please enter a valid email address.');
       return;
     }
 
-    await addUser({
-      name,
-      email: email.trim().toLowerCase(),
-      password: password || 'admin123',
-      phone,
-      role,
-      shop,
-    });
-    setName('');
-    setEmail('');
-    setPassword('admin123');
-    setPhone('');
-    setRole('Sales');
-    setShop(currentUser?.role === 'Admin' && currentUser.shop !== 'Both' ? currentUser.shop : 'Weaves');
-    await loadUsers();
+    try {
+      await addUser({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        phone: phone.trim(),
+        role,
+        shop,
+      });
+      setName('');
+      setEmail('');
+      setPassword('');
+      setPhone('');
+      setRole('');
+      setShop('');
+      await loadUsers();
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Failed to create staff account.');
+    }
   };
 
   const handleDelete = async (id: string) => {
+    if (!isSuperadmin) return;
     await deleteUser(id);
     await loadUsers();
   };
@@ -107,99 +110,127 @@ export function Users() {
         <div>
           <h1 className="text-3xl font-semibold text-primary">Staff Management</h1>
           <p className="text-sm text-muted mt-1">
-            Manage logins and shop assignments across Weaves and CFC
+            {isSuperadmin
+              ? 'Create and manage logins and shop assignments across Weaves and CFC'
+              : 'Staff directory (only Superadmin can create or delete login accounts)'}
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Form */}
-        <div className="bg-card p-6 rounded-xl border border-border shadow-sm h-fit">
-          <h2 className="text-xl font-semibold mb-4">Add New Staff</h2>
-          <form onSubmit={handleAddUser} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-muted mb-1">Full Name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
-                placeholder="Arjun Menon"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-muted mb-1">Email (Login ID)</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setEmailError('');
-                }}
-                className={`w-full px-3 py-2 bg-background border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground ${
-                  emailError ? 'border-accent' : 'border-border'
-                }`}
-                placeholder="arjun@auradesign.com"
-                required
-              />
-              {emailError && <p className="text-xs text-accent mt-1">{emailError}</p>}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className={`grid grid-cols-1 ${isSuperadmin ? 'lg:grid-cols-3' : ''} gap-6`}>
+        {/* Form — Superadmin Only, Zero Default Values */}
+        {isSuperadmin && (
+          <div className="bg-card p-6 rounded-xl border border-border shadow-sm h-fit">
+            <h2 className="text-xl font-semibold mb-4">Add New Staff</h2>
+            {formError && (
+              <div className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+            <form onSubmit={handleAddUser} autoComplete="off" className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-muted mb-1">Password</label>
+                <label className="block text-sm font-medium text-muted mb-1">Full Name *</label>
                 <input
                   type="text"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground text-sm"
-                  placeholder="admin123"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
+                  placeholder="Enter full name"
+                  autoComplete="off"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-muted mb-1">Phone</label>
+                <label className="block text-sm font-medium text-muted mb-1">Email (Login ID) *</label>
                 <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground text-sm"
-                  placeholder="+91 98765 43210"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailError('');
+                  }}
+                  className={`w-full px-3 py-2 bg-background border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground ${
+                    emailError ? 'border-accent' : 'border-border'
+                  }`}
+                  placeholder="Enter email address"
+                  autoComplete="off"
+                  required
                 />
+                {emailError && <p className="text-xs text-accent mt-1">{emailError}</p>}
               </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium text-muted mb-1">Role</label>
-                <SelectInput value={role} onChange={(e) => handleRoleChange(e.target.value as Role)}>
-                  {ALL_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r === 'Installation' ? 'Installation Person' : r === 'Sales' ? 'Sales Person' : r}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-muted mb-1">Password *</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground text-sm"
+                    placeholder="Enter password"
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-muted mb-1">Phone</label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground text-sm"
+                    placeholder="Enter phone number"
+                    autoComplete="off"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-muted mb-1">Role *</label>
+                  <SelectInput
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as Role)}
+                    required
+                  >
+                    <option value="" disabled>
+                      Select role...
                     </option>
-                  ))}
-                </SelectInput>
+                    {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r === 'Installation' ? 'Installation Person' : r === 'Sales' ? 'Sales Person' : r}
+                      </option>
+                    ))}
+                  </SelectInput>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-muted mb-1">Assigned Shop *</label>
+                  <SelectInput
+                    value={shop}
+                    onChange={(e) => setShop(e.target.value as UserShop)}
+                    required
+                  >
+                    <option value="" disabled>
+                      Select shop...
+                    </option>
+                    <option value="Weaves">Weaves</option>
+                    <option value="CFC">CFC</option>
+                    <option value="Both">Both Shops</option>
+                  </SelectInput>
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-muted mb-1">Assigned Shop</label>
-                <SelectInput value={shop} onChange={(e) => setShop(e.target.value as UserShop)}>
-                  <option value="Weaves">Weaves</option>
-                  <option value="CFC">CFC</option>
-                  <option value="Both">Both Shops</option>
-                </SelectInput>
-              </div>
-            </div>
-            <button
-              type="submit"
-              className="w-full bg-primary text-primary-foreground flex items-center justify-center gap-2 py-2.5 rounded-md hover:bg-primary/90 transition-colors font-medium text-sm"
-            >
-              <UserPlus className="w-4 h-4" />
-              Create Account
-            </button>
-          </form>
-        </div>
+              <button
+                type="submit"
+                className="w-full bg-primary text-primary-foreground flex items-center justify-center gap-2 py-2.5 rounded-md hover:bg-primary/90 transition-colors font-medium text-sm"
+              >
+                <UserPlus className="w-4 h-4" />
+                Create Account
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* Table */}
-        <div className="lg:col-span-2 bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+        <div className={`${isSuperadmin ? 'lg:col-span-2' : ''} bg-card rounded-xl border border-border shadow-sm overflow-hidden`}>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -208,13 +239,13 @@ export function Users() {
                   <th className="p-4 font-medium">Email</th>
                   <th className="p-4 font-medium">Role</th>
                   <th className="p-4 font-medium">Shop</th>
-                  <th className="p-4 font-medium text-right">Actions</th>
+                  {isSuperadmin && <th className="p-4 font-medium text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="p-4 text-center text-muted">
+                    <td colSpan={isSuperadmin ? 5 : 4} className="p-4 text-center text-muted">
                       Loading...
                     </td>
                   </tr>
@@ -238,18 +269,20 @@ export function Users() {
                       <td className="p-4">
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground bg-secondary/60 px-2.5 py-0.5 rounded-md">
                           <Store className="w-3 h-3 text-primary" />
-                          {user.shop || 'Both'}
+                          {user.shop || '-'}
                         </span>
                       </td>
-                      <td className="p-4 text-right">
-                        <button
-                          onClick={() => handleDelete(user.id)}
-                          className="p-2 text-muted hover:text-terracotta transition-colors rounded-md hover:bg-terracotta/10 inline-flex"
-                          title="Delete User"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
+                      {isSuperadmin && (
+                        <td className="p-4 text-right">
+                          <button
+                            onClick={() => handleDelete(user.id)}
+                            className="p-2 text-muted hover:text-terracotta transition-colors rounded-md hover:bg-terracotta/10 inline-flex"
+                            title="Delete User"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}

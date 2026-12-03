@@ -33,7 +33,8 @@ if (process.env.MONGODB_URI) {
         name: 'Super Admin',
         email: 'admin@example.com',
         password: 'admin',
-        role: 'Superadmin'
+        role: 'Superadmin',
+        shop: 'Both'
       });
       console.log('Default super admin created (admin@example.com / admin)');
     }
