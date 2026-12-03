@@ -55,6 +55,11 @@ export function Users() {
       return;
     }
 
+    if (phone.trim() && !/^\d{10}$/.test(phone.trim())) {
+      setFormError('Phone number must be exactly 10 digits.');
+      return;
+    }
+
     try {
       await addUser({
         name: name.trim(),
@@ -176,10 +181,14 @@ export function Users() {
                   <label className="block text-sm font-medium text-muted mb-1">Phone</label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="\d{10}"
+                    title="Phone number must be exactly 10 digits"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground text-sm"
-                    placeholder="Enter phone number"
+                    placeholder="10-digit mobile number"
                     autoComplete="off"
                   />
                 </div>

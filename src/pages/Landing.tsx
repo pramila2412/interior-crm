@@ -15,6 +15,10 @@ export function Landing() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!/^\d{10}$/.test(formData.phone)) {
+      alert("Please enter a valid 10-digit phone number.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const fullName = `${formData.firstName} ${formData.lastName}`.trim();
@@ -268,8 +272,8 @@ export function Landing() {
                     <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full bg-background border border-border rounded-lg px-4 py-3 focus:outline-none focus:border-primary transition-colors" placeholder="john@example.com" required />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-foreground">Phone Number</label>
-                    <input type="tel" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full bg-background border border-border rounded-lg px-4 py-3 focus:outline-none focus:border-primary transition-colors" placeholder="+91 98765 43210" required />
+                    <label className="text-sm font-medium text-foreground">Phone Number (10 digits)</label>
+                    <input type="tel" inputMode="numeric" maxLength={10} minLength={10} pattern="\d{10}" title="Phone number must be exactly 10 digits" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10)})} className="w-full bg-background border border-border rounded-lg px-4 py-3 focus:outline-none focus:border-primary transition-colors" placeholder="9876543210" required />
                   </div>
                 </div>
                 <div className="space-y-2">

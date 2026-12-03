@@ -65,6 +65,10 @@ export function Customers() {
   const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone || !service) return;
+    if (!/^\d{10}$/.test(phone)) {
+      alert('Phone number must be exactly 10 digits.');
+      return;
+    }
 
     await addCustomer({
       name,
@@ -309,14 +313,19 @@ export function Customers() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-muted mb-1">Phone Number</label>
+                <label className="block text-sm font-medium text-muted mb-1">Phone Number (10 digits)</label>
                 <input 
                   type="tel" 
+                  inputMode="numeric"
+                  maxLength={10}
+                  minLength={10}
+                  pattern="\d{10}"
+                  title="Phone number must be exactly 10 digits"
                   required
                   value={phone}
-                  onChange={e => setPhone(e.target.value)}
+                  onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
-                  placeholder="e.g. +91 9876543210"
+                  placeholder="e.g. 9876543210"
                 />
               </div>
               <div>

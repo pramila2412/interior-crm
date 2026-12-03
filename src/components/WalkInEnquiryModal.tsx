@@ -101,6 +101,10 @@ export function WalkInEnquiryModal({ isOpen, onClose, onSuccess }: WalkInEnquiry
       setError('Please enter customer name, phone number, and service category.');
       return;
     }
+    if (!/^\d{10}$/.test(customerPhone.trim())) {
+      setError('Mobile number must be exactly 10 digits.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -181,14 +185,19 @@ export function WalkInEnquiryModal({ isOpen, onClose, onSuccess }: WalkInEnquiry
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-muted mb-1">Mobile Number *</label>
+                  <label className="block text-sm font-medium text-muted mb-1">Mobile Number (10 digits) *</label>
                   <input
                     required
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    minLength={10}
+                    pattern="\d{10}"
+                    title="Mobile number must be exactly 10 digits"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground text-sm"
-                    placeholder="+91 98470 00000"
+                    placeholder="10-digit mobile number"
                   />
                 </div>
               </div>
