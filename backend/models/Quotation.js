@@ -12,6 +12,7 @@ const quotationSchema = new mongoose.Schema({
   projectId: String,
   projectName: String,
   customerName: String,
+  shop: { type: String, default: 'Weaves' }, // 'Weaves' | 'CFC'
   date: String,
   status: { type: String, default: 'DRAFT' }, // 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED'
   items: [lineItemSchema],

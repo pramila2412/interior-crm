@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
 import { getCustomers, updateCustomerStatus, addCustomer, getPublicServices } from '../api/services';
 import { type Customer, type CustomerStatus, type PublicService } from '../api/db';
-import { Phone, MessageCircle, LayoutList, KanbanSquare, Plus, X } from 'lucide-react';
+import { Phone, MessageCircle, LayoutList, KanbanSquare, Plus, X, Sparkles } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
+import { WalkInEnquiryModal } from '../components/WalkInEnquiryModal';
 
 const STATUSES: CustomerStatus[] = ['Enquiry', 'Measurement', 'Estimate', 'Production', 'Installation'];
 
@@ -15,6 +16,7 @@ export function Customers() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
 
   // Form State
   const [name, setName] = useState('');
@@ -86,7 +88,14 @@ export function Customers() {
       onClick={() => navigate(`/admin/customers/${customer.id}`)}
       className="bg-card border border-border p-4 rounded-xl shadow-sm hover:shadow-md transition-shadow cursor-pointer"
     >
-      <h4 className="font-medium text-foreground mb-1">{customer.name}</h4>
+      <div className="flex justify-between items-start gap-2 mb-1">
+        <h4 className="font-medium text-foreground">{customer.name}</h4>
+        {customer.shop && (
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-secondary text-foreground border border-border/60 shrink-0">
+            {customer.shop}
+          </span>
+        )}
+      </div>
       <p className="text-sm text-muted mb-3">{customer.service}</p>
       
       <div className="flex justify-between items-center mt-4 pt-3 border-t border-border">
@@ -121,7 +130,15 @@ export function Customers() {
           <p className="text-sm text-muted mt-1">Track leads from enquiry to installation</p>
         </div>
         
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => setIsEnquiryOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-card border border-primary/40 text-primary rounded-lg hover:bg-primary/5 transition-colors text-sm font-semibold shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Add Enquiry
+          </button>
+
           <button 
             onClick={() => setIsModalOpen(true)}
             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium shadow-sm"
@@ -337,6 +354,12 @@ export function Customers() {
           </div>
         </div>
       )}
+
+      <WalkInEnquiryModal
+        isOpen={isEnquiryOpen}
+        onClose={() => setIsEnquiryOpen(false)}
+        onSuccess={loadCustomers}
+      />
     </div>
   );
 }

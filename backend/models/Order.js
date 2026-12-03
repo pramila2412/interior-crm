@@ -4,6 +4,7 @@ const orderSchema = new mongoose.Schema({
   poNumber: { type: String, required: true },
   projectId: String,
   projectName: String,
+  shop: { type: String, default: 'Weaves' }, // 'Weaves' | 'CFC'
   vendor: String,
   customerName: String,
   itemsCount: { type: Number, default: 1 },

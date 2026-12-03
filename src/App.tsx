@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { Layout } from './components/layout/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Users } from './pages/Users';
@@ -21,6 +22,23 @@ import { Inventory } from './pages/Inventory';
 import { Reports } from './pages/Reports';
 import { Payments } from './pages/Payments';
 import { TrackProject } from './pages/TrackProject';
+import { Leaves } from './pages/Leaves';
+import { getStoredUser } from './lib/auth';
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const user = getStoredUser();
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
+
+function AdminHome() {
+  const user = getStoredUser();
+  if (user?.role === 'Installation') return <Navigate to="/admin/installations" replace />;
+  if (user?.role === 'HR') return <Navigate to="/admin/leaves" replace />;
+  return <Dashboard />;
+}
 
 function App() {
   return (
@@ -30,8 +48,8 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/track/:id" element={<TrackProject />} />
         <Route path="/portal/:id" element={<TrackProject />} />
-        <Route path="/admin" element={<Layout />}>
-          <Route index element={<Dashboard />} />
+        <Route path="/admin" element={<RequireAuth><Layout /></RequireAuth>}>
+          <Route index element={<AdminHome />} />
           <Route path="projects" element={<Projects />} />
           <Route path="projects/:id" element={<ProjectDetails />} />
           <Route path="tasks" element={<Tasks />} />
@@ -44,6 +62,7 @@ function App() {
           <Route path="installations" element={<Installations />} />
           <Route path="payments" element={<Payments />} />
           <Route path="calendar" element={<CalendarView />} />
+          <Route path="leaves" element={<Leaves />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="users" element={<Users />} />
           <Route path="services" element={<ServicesManagement />} />

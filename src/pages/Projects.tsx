@@ -3,8 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
 import { getProjects, updateProjectStatus, addProject, getPublicServices, getCustomers } from '../api/services';
 import { type Project, type ProjectStatus, type PublicService, type Customer } from '../api/db';
-import { LayoutList, KanbanSquare, Plus, X, IndianRupee } from 'lucide-react';
+import { LayoutList, KanbanSquare, Plus, X, IndianRupee, Image as ImageIcon, Store, Sparkles } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
+import { WalkInEnquiryModal } from '../components/WalkInEnquiryModal';
+import { getDefaultShopForCreation, getStoredUser } from '../lib/auth';
+import type { ShopName } from '../api/db';
 
 const STATUSES: ProjectStatus[] = ['Enquiry', 'Measurement', 'Estimate', 'Production', 'Installation'];
 
@@ -16,12 +19,16 @@ export function Projects() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
+
+  const currentUser = getStoredUser();
 
   // Form State
   const [projectName, setProjectName] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [category, setCategory] = useState('');
   const [budget, setBudget] = useState<number | ''>('');
+  const [shop, setShop] = useState<ShopName>(() => getDefaultShopForCreation(currentUser));
 
   useEffect(() => {
     loadProjects();
@@ -78,6 +85,7 @@ export function Projects() {
     await addProject({
       projectName,
       customerName,
+      shop,
       category,
       budget: Number(budget),
       status: 'Enquiry',
@@ -98,13 +106,24 @@ export function Projects() {
       onClick={() => navigate(`/admin/projects/${project.id}`)}
       className="bg-card border border-border/70 p-4 rounded-xl shadow-soft hover:shadow-md transition-shadow cursor-pointer"
     >
-      <div className="flex justify-between items-start mb-1">
+      <div className="flex justify-between items-start gap-2 mb-1">
         <h4 className="font-semibold text-foreground text-sm">{project.projectName}</h4>
+        {project.shop && (
+          <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-secondary text-foreground border border-border/60">
+            {project.shop}
+          </span>
+        )}
       </div>
       <p className="text-xs text-muted mb-2">{project.category}</p>
       
-      <div className="flex items-center gap-1.5 text-xs text-muted mb-3 font-medium">
+      <div className="flex items-center flex-wrap gap-1.5 text-xs text-muted mb-3 font-medium">
         <span className="bg-primary/10 text-primary px-2 py-0.5 rounded-md font-medium">{project.customerName}</span>
+        {project.selectionImages && project.selectionImages.length > 0 && (
+          <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded-md text-[10px] font-semibold">
+            <ImageIcon className="w-3 h-3" />
+            {project.selectionImages.length}
+          </span>
+        )}
       </div>
       
       <div className="flex justify-between items-center mt-3 pt-3 border-t border-border/70">
@@ -112,6 +131,9 @@ export function Projects() {
           <IndianRupee className="w-3 h-3 mr-0.5" />
           {project.budget.toLocaleString()}
         </span>
+        {project.materialCode && (
+          <span className="text-[10px] font-mono text-muted">{project.materialCode}</span>
+        )}
       </div>
     </div>
   );
@@ -120,7 +142,15 @@ export function Projects() {
     <div className="space-y-6 flex flex-col h-full relative">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <h1 className="text-3xl font-semibold text-primary">Projects Management</h1>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => setIsEnquiryOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-card border border-primary/40 text-primary rounded-lg hover:bg-primary/5 transition-colors text-sm font-semibold shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Add Enquiry
+          </button>
+
           <button 
             onClick={() => setIsModalOpen(true)}
             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium shadow-sm"
@@ -295,6 +325,20 @@ export function Projects() {
                   </SelectInput>
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-muted mb-1">Shop</label>
+                  {currentUser?.role === 'Superadmin' ? (
+                    <SelectInput value={shop} onChange={(e) => setShop(e.target.value as ShopName)}>
+                      <option value="Weaves">Weaves</option>
+                      <option value="CFC">CFC</option>
+                    </SelectInput>
+                  ) : (
+                    <div className="px-3 py-2 bg-secondary/40 border border-border rounded-md text-sm font-medium text-foreground flex items-center gap-2">
+                      <Store className="w-4 h-4 text-primary" />
+                      {shop}
+                    </div>
+                  )}
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-muted mb-1">Budget (₹)</label>
                   <input 
                     required
@@ -329,6 +373,12 @@ export function Projects() {
           </div>
         </div>
       )}
+
+      <WalkInEnquiryModal
+        isOpen={isEnquiryOpen}
+        onClose={() => setIsEnquiryOpen(false)}
+        onSuccess={loadProjects}
+      />
     </div>
   );
 }

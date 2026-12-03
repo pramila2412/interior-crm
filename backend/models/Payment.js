@@ -4,6 +4,7 @@ const paymentSchema = new mongoose.Schema({
   projectId: String,
   projectName: String,
   customerName: String,
+  shop: { type: String, default: 'Weaves' }, // 'Weaves' | 'CFC'
   type: { type: String, default: 'ADVANCE' }, // 'ADVANCE' | 'FINAL'
   amount: { type: Number, default: 0 },
   dueDate: String,

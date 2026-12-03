@@ -8,6 +8,7 @@ const taskSchema = new mongoose.Schema({
   dueDate: String,
   projectId: String,
   projectName: String,
+  shop: { type: String, default: 'Weaves' }, // 'Weaves' | 'CFC'
   assigneeName: String
 }, { timestamps: true });
 

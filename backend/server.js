@@ -16,10 +16,11 @@ const InventoryItem = require('./models/InventoryItem');
 const Payment = require('./models/Payment');
 const PublicService = require('./models/PublicService');
 const CalendarEvent = require('./models/CalendarEvent');
+const Leave = require('./models/Leave');
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 if (process.env.MONGODB_URI) {
   mongoose.connect(process.env.MONGODB_URI)
@@ -57,7 +58,7 @@ app.post('/api/login', async (req, res) => {
     }
 
     // Find user (in a real app, hash passwords!)
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email: email.trim().toLowerCase() }) || await User.findOne({ email: email.trim() });
     if (!user) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -66,11 +67,22 @@ app.post('/api/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    if (user.role !== 'Superadmin' && user.role !== 'Admin') {
-      return res.status(403).json({ error: 'Access denied. Admins only.' });
+    const allowedRoles = ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation', 'Manager', 'Staff'];
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({ error: 'Access denied.' });
     }
 
-    res.json({ message: 'Login successful', user: { id: user._id, name: user.name, role: user.role } });
+    res.json({
+      message: 'Login successful',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        shop: user.shop || (user.role === 'Admin' || user.role === 'Sales' ? 'Weaves' : 'Both'),
+        phone: user.phone || ''
+      }
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -78,10 +90,14 @@ app.post('/api/login', async (req, res) => {
 
 // Generic Routes Factory
 const createRoutes = (Model, path) => {
-  // GET all
+  // GET all (supports optional ?shop=Weaves or ?shop=CFC filter)
   app.get(path, async (req, res) => {
     try {
-      const items = await Model.find().sort({ createdAt: -1 });
+      const filter = {};
+      if (req.query.shop && ['Weaves', 'CFC'].includes(req.query.shop)) {
+        filter.shop = req.query.shop;
+      }
+      const items = await Model.find(filter).sort({ createdAt: -1 });
       res.json(items);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -102,7 +118,24 @@ const createRoutes = (Model, path) => {
   // POST create
   app.post(path, async (req, res) => {
     try {
-      const newItem = new Model(req.body);
+      const payload = { ...req.body };
+
+      // Auto-sync installation assignees, customer phone & address
+      if (path === '/api/installations') {
+        if (Array.isArray(payload.assignees) && payload.assignees.length > 0) {
+          payload.assigneeName = payload.assignees.map(a => a.name).join(', ');
+          payload.teamLead = payload.assignees[0]?.name || payload.teamLead || '';
+        }
+        if (payload.projectId && (!payload.shop || !payload.customerPhone || !payload.address)) {
+          const proj = await Project.findById(payload.projectId);
+          const cust = await Customer.findOne({ name: payload.customerName || proj?.customerName });
+          if (proj && !payload.shop) payload.shop = proj.shop || 'Weaves';
+          if (!payload.customerPhone) payload.customerPhone = proj?.customerPhone || cust?.phone || '';
+          if (!payload.address) payload.address = proj?.customerAddress || cust?.address || '';
+        }
+      }
+
+      const newItem = new Model(payload);
       const saved = await newItem.save();
       res.status(201).json(saved);
     } catch (err) {
@@ -125,14 +158,41 @@ const createRoutes = (Model, path) => {
   app.patch(`${path}/:id`, async (req, res) => {
     try {
       const oldDoc = await Model.findById(req.params.id);
-      const updated = await Model.findByIdAndUpdate(req.params.id, req.body, { new: true });
+      if (!oldDoc) return res.status(404).json({ error: 'Not found' });
+
+      const patchBody = { ...req.body };
+
+      // Keep installation assigneeName / teamLead synced with assignees array
+      if (path === '/api/installations') {
+        if (Array.isArray(patchBody.assignees)) {
+          patchBody.assigneeName = patchBody.assignees.map(a => a.name).join(', ');
+          patchBody.teamLead = patchBody.assignees[0]?.name || patchBody.teamLead || '';
+        }
+        if (patchBody.status === 'COMPLETED' && !patchBody.completedAt) {
+          patchBody.completedAt = new Date().toISOString();
+        }
+      }
+
+      const updated = await Model.findByIdAndUpdate(req.params.id, patchBody, { new: true });
       if (!updated) return res.status(404).json({ error: 'Not found' });
+
+      // Sync customer/project address when updated by installation person or admin
+      if (path === '/api/installations' && patchBody.address !== undefined) {
+        if (updated.customerName) {
+          await Customer.findOneAndUpdate(
+            { name: updated.customerName },
+            { address: patchBody.address }
+          );
+        }
+        if (updated.projectId) {
+          await Project.findByIdAndUpdate(updated.projectId, {
+            customerAddress: patchBody.address
+          });
+        }
+      }
 
       // BUSINESS LOGIC PIPELINE
       if (path === '/api/quotations' && oldDoc.status !== 'SENT' && updated.status === 'SENT') {
-        // Advance Project and Customer to Estimate stage if they are early in the pipeline
-        const Project = require('./models/Project');
-        const Customer = require('./models/Customer');
         const project = await Project.findById(updated.projectId);
         if (project && (project.status === 'Enquiry' || project.status === 'Measurement')) {
           await Project.findByIdAndUpdate(updated.projectId, { status: 'Estimate' });
@@ -143,26 +203,23 @@ const createRoutes = (Model, path) => {
       }
 
       if (path === '/api/quotations' && oldDoc.status !== 'APPROVED' && updated.status === 'APPROVED') {
-        // Automatically create a Draft Purchase Order
-        const Order = require('./models/Order');
         await Order.create({
           poNumber: `PO-${Date.now().toString().slice(-6)}`,
           projectId: updated.projectId,
           projectName: updated.projectName,
+          shop: updated.shop || 'Weaves',
           customerName: updated.customerName,
           itemsCount: updated.items ? updated.items.length : 1,
           vendor: 'Pending Assignment',
           date: new Date().toISOString().split('T')[0],
-          amount: updated.total * 0.4, // Estimate 40% material cost
-          status: 'PROCESSING', // Use processing instead of DRAFT to match OrderStatus
+          amount: updated.total * 0.4,
+          status: 'PROCESSING',
           expectedDelivery: new Date(Date.now() + 7*24*60*60*1000).toISOString().split('T')[0]
         });
       }
 
       if (path === '/api/projects' && oldDoc.status !== updated.status) {
-        // Automatically update the related Customer's status to match the Project
         if (updated.customerName) {
-          const Customer = require('./models/Customer');
           await Customer.findOneAndUpdate(
             { name: updated.customerName },
             { status: updated.status }
@@ -171,8 +228,6 @@ const createRoutes = (Model, path) => {
       }
 
       if (path === '/api/customers' && oldDoc.status !== updated.status) {
-        // Automatically update the related Project's status to match the Customer
-        const Project = require('./models/Project');
         await Project.updateMany(
           { customerName: updated.name },
           { status: updated.status }
@@ -180,15 +235,13 @@ const createRoutes = (Model, path) => {
       }
 
       if (path === '/api/orders' && oldDoc.status !== 'DELIVERED' && updated.status === 'DELIVERED') {
-        // Automatically push to Production when materials arrive
-        const ProductionJob = require('./models/ProductionJob');
-        const Project = require('./models/Project');
         const existingJob = await ProductionJob.findOne({ projectId: updated.projectId });
         if (!existingJob) {
           await ProductionJob.create({
             jobName: `${updated.projectName} Fabrication`,
             projectId: updated.projectId,
             projectName: updated.projectName,
+            shop: updated.shop || 'Weaves',
             customerName: updated.customerName || 'Unknown Customer',
             stage: 'IN_PROGRESS',
             priority: 'High',
@@ -196,24 +249,25 @@ const createRoutes = (Model, path) => {
             deadline: new Date(Date.now() + 14*24*60*60*1000).toISOString().split('T')[0]
           });
         }
-        // Advance Project to Production stage
         await Project.findByIdAndUpdate(updated.projectId, { status: 'Production' });
       }
 
       if (path === '/api/production' && oldDoc.stage !== 'COMPLETED' && updated.stage === 'COMPLETED') {
-        // Automatically push to Installation Calendar
-        const CalendarEvent = require('./models/CalendarEvent');
-        const Installation = require('./models/Installation');
-        const Project = require('./models/Project');
-        
+        const proj = await Project.findById(updated.projectId);
+        const cust = await Customer.findOne({ name: updated.customerName });
+        const shop = updated.shop || proj?.shop || 'Weaves';
+
         await Installation.create({
           projectId: updated.projectId,
           projectName: updated.projectName,
+          shop,
           customerName: updated.customerName,
+          customerPhone: proj?.customerPhone || cust?.phone || '',
+          address: proj?.customerAddress || cust?.address || '',
           status: 'SCHEDULED',
           scheduledDate: new Date(Date.now() + 2*24*60*60*1000).toISOString().split('T')[0],
-          completedDate: '',
-          assignedTeam: 'Unassigned',
+          assigneeName: '',
+          assignees: [],
           notes: 'Auto-generated from Production completion.'
         });
 
@@ -223,17 +277,16 @@ const createRoutes = (Model, path) => {
           date: new Date(Date.now() + 2*24*60*60*1000).toISOString(),
           type: 'installation',
           projectId: updated.projectId,
-          customerId: ''
+          customerId: '',
+          shop
         });
 
-        // Advance Project to Installation stage
         await Project.findByIdAndUpdate(updated.projectId, { status: 'Installation' });
       }
 
       if (path === '/api/payments' && oldDoc.status !== 'COMPLETED' && updated.status === 'COMPLETED' && !updated.paidAt) {
-        const PaymentModel = require('./models/Payment');
         const paidAt = new Date().toISOString();
-        await PaymentModel.findByIdAndUpdate(updated._id, { paidAt });
+        await Payment.findByIdAndUpdate(updated._id, { paidAt });
         updated.paidAt = paidAt;
       }
 
@@ -255,6 +308,99 @@ const createRoutes = (Model, path) => {
   });
 };
 
+// Available installers on a given date (excludes installers on leave on that date)
+app.get('/api/installations/available-installers', async (req, res) => {
+  try {
+    const dateParam = (req.query.date || '').toString().split('T')[0];
+    const installers = await User.find({ role: 'Installation' }).sort({ name: 1 });
+
+    if (!dateParam) {
+      return res.json({ availableInstallers: installers, onLeaveIds: [] });
+    }
+
+    const leaves = await Leave.find({
+      status: { $ne: 'REJECTED' },
+      startDate: { $lte: dateParam },
+      endDate: { $gte: dateParam }
+    });
+
+    const onLeaveIds = new Set(leaves.map(l => l.userId.toString()));
+    const availableInstallers = installers.filter(u => !onLeaveIds.has(u._id.toString()));
+
+    res.json({
+      availableInstallers,
+      onLeaveIds: Array.from(onLeaveIds)
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Sales Walk-In Enquiry endpoint (creates Customer + Project in Enquiry stage atomically)
+app.post('/api/sales-enquiry', async (req, res) => {
+  try {
+    const {
+      customerName,
+      customerPhone,
+      customerAddress = '',
+      shop = 'Weaves',
+      category,
+      projectName,
+      budget = 0,
+      materialCode = '',
+      selectionNotes = '',
+      selectionImages = [],
+      salesPersonName = ''
+    } = req.body;
+
+    if (!customerName || !customerPhone || !category) {
+      return res.status(400).json({ error: 'Customer name, phone, and service category are required.' });
+    }
+
+    const customer = await Customer.create({
+      name: customerName,
+      phone: customerPhone,
+      address: customerAddress,
+      service: category,
+      category,
+      shop,
+      salesPersonName,
+      status: 'Enquiry',
+      dateAdded: new Date().toISOString().split('T')[0],
+      fabricDetails: selectionNotes,
+      materialCode,
+      selectionImages,
+      notes: [
+        materialCode ? `Material Code: ${materialCode}` : null,
+        selectionNotes ? `Walk-in Notes: ${selectionNotes}` : null,
+        salesPersonName ? `Attended by: ${salesPersonName}` : null
+      ].filter(Boolean).join('\n')
+    });
+
+    const project = await Project.create({
+      projectName: projectName || `${category} - ${customerName}`,
+      customerName,
+      customerPhone,
+      customerAddress,
+      shop,
+      salesPersonName,
+      category,
+      status: 'Enquiry',
+      startDate: new Date().toISOString().split('T')[0],
+      endDate: 'TBD',
+      budget: Number(budget) || 0,
+      progress: 10,
+      materialCode,
+      selectionNotes,
+      selectionImages
+    });
+
+    res.status(201).json({ customer, project });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Register Routes
 createRoutes(Customer, '/api/customers');
 createRoutes(User, '/api/users');
@@ -268,6 +414,7 @@ createRoutes(InventoryItem, '/api/inventory');
 createRoutes(Payment, '/api/payments');
 createRoutes(PublicService, '/api/public-services');
 createRoutes(CalendarEvent, '/api/calendar');
+createRoutes(Leave, '/api/leaves');
 
 // Public Client Portal endpoint (safe customer-facing project bundle)
 app.get('/api/portal/:id', async (req, res) => {
@@ -324,6 +471,7 @@ app.patch('/api/portal/:projectId/quotations/:quoteId/approve', async (req, res)
         poNumber: `PO-${Date.now().toString().slice(-6)}`,
         projectId: quote.projectId,
         projectName: quote.projectName,
+        shop: quote.shop || 'Weaves',
         customerName: quote.customerName,
         itemsCount: quote.items ? quote.items.length : 1,
         vendor: 'Pending Assignment',

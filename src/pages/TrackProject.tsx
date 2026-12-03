@@ -5,7 +5,7 @@ import {
   approvePortalQuotation,
   updatePaymentStatus,
 } from '../api/services';
-import type { PortalData, Payment, Quotation } from '../api/db';
+import type { PortalData, Payment, Quotation, SelectionImage } from '../api/db';
 import { downloadQuotationPdf } from '../lib/quotationPdf';
 import {
   FileText,
@@ -25,6 +25,9 @@ import {
   ShieldCheck,
   Smartphone,
   Building2,
+  Image as ImageIcon,
+  ZoomIn,
+  Tag,
 } from 'lucide-react';
 
 const STAGES = [
@@ -47,6 +50,7 @@ export function TrackProject() {
   const [approvingQuoteId, setApprovingQuoteId] = useState<string | null>(null);
   const [expandedQuoteId, setExpandedQuoteId] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<SelectionImage | null>(null);
 
   // Payment Checkout Modal State
   const [activePayment, setActivePayment] = useState<Payment | null>(null);
@@ -559,6 +563,72 @@ export function TrackProject() {
             </div>
           </div>
 
+          {/* Selected Materials & Finish Photos (Shown to Customer) */}
+          {((project.selectionImages && project.selectionImages.length > 0) ||
+            project.materialCode ||
+            project.selectionNotes) && (
+            <div className="md:col-span-2 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xl font-bold text-[#111111] flex items-center gap-2">
+                  <ImageIcon className="w-5 h-5" style={{ color: BRAND_ACCENT }} />
+                  Your Selected Materials &amp; Finishes
+                </h3>
+                {project.materialCode && (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-gray-200 text-xs font-mono font-semibold shadow-sm"
+                    style={{ color: BRAND_ACCENT }}
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    Code: {project.materialCode}
+                  </span>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl p-6 border border-gray-200/80 shadow-sm space-y-4">
+                {project.selectionNotes && (
+                  <p className="text-sm text-gray-600 bg-gray-50 rounded-xl p-4 whitespace-pre-wrap">
+                    {project.selectionNotes}
+                  </p>
+                )}
+
+                {project.selectionImages && project.selectionImages.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    {project.selectionImages.map((img, idx) => (
+                      <div
+                        key={img.id || idx}
+                        onClick={() => setPreviewImage(img)}
+                        className="group relative rounded-xl border border-gray-200 overflow-hidden bg-gray-50 cursor-pointer hover:border-[#A1845C] transition-all"
+                      >
+                        <div className="h-32 overflow-hidden">
+                          <img
+                            src={img.url}
+                            alt={img.code || `Selected material ${idx + 1}`}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
+                        <div className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </div>
+                        {(img.code || img.description) && (
+                          <div className="p-2.5 bg-white text-xs space-y-0.5 border-t border-gray-100">
+                            {img.code && (
+                              <p className="font-mono font-semibold" style={{ color: BRAND_ACCENT }}>
+                                {img.code}
+                              </p>
+                            )}
+                            {img.description && (
+                              <p className="text-gray-500 line-clamp-2">{img.description}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Payments — full width below the two columns */}
           {payments.length > 0 && (
             <div className="md:col-span-2 space-y-4">
@@ -780,6 +850,48 @@ export function TrackProject() {
                   ? 'Confirming Payment...'
                   : `Pay ₹${activePayment.amount.toLocaleString('en-IN')}`}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Material Image Preview Modal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {previewImage.code && (
+                  <span
+                    className="text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full bg-gray-100"
+                    style={{ color: BRAND_ACCENT }}
+                  >
+                    {previewImage.code}
+                  </span>
+                )}
+                <span className="text-sm font-medium text-[#111111]">
+                  {previewImage.description || 'Selected Material'}
+                </span>
+              </div>
+              <button
+                onClick={() => setPreviewImage(null)}
+                className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="bg-black flex items-center justify-center max-h-[75vh]">
+              <img
+                src={previewImage.url}
+                alt={previewImage.code || 'Material preview'}
+                className="max-h-[75vh] w-auto object-contain"
+              />
             </div>
           </div>
         </div>

@@ -218,7 +218,7 @@ export function CustomerDetails() {
               {relatedProjects.map(project => (
                 <div 
                   key={project.id} 
-                  onClick={() => navigate('/admin/projects')}
+                  onClick={() => navigate(`/admin/projects/${project.id}`)}
                   className="p-4 border border-border rounded-lg bg-secondary/20 hover:bg-secondary/40 cursor-pointer transition-colors"
                 >
                   <h4 className="font-semibold text-primary">{project.projectName}</h4>

@@ -2,19 +2,26 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getCustomers, getUsers } from '../api/services';
 import { type Customer, type User } from '../api/db';
-import { Users, ClipboardList, Ruler, Hammer, Truck, FileText, FolderKanban } from 'lucide-react';
+import { Users, ClipboardList, Ruler, Hammer, Truck, FileText, FolderKanban, Sparkles } from 'lucide-react';
+import { WalkInEnquiryModal } from '../components/WalkInEnquiryModal';
+import { getActiveShopScope, getStoredUser } from '../lib/auth';
 
 export function Dashboard() {
   const navigate = useNavigate();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
 
-  const storedUser = localStorage.getItem('adminUser');
-  const user = storedUser ? JSON.parse(storedUser) : null;
+  const user = getStoredUser();
+  const shopScope = getActiveShopScope(user);
 
-  useEffect(() => {
+  const loadData = () => {
     getCustomers().then(setCustomers);
     getUsers().then(setUsers);
+  };
+
+  useEffect(() => {
+    loadData();
   }, []);
 
   const getGreeting = () => {
@@ -42,11 +49,18 @@ export function Dashboard() {
             {getGreeting()}, {user?.name || 'there'}
           </h1>
           <p className="text-muted mt-1 text-sm">
-            Welcome back. Here is the live overview of your interior projects.
+            Welcome back. Showing live overview for <span className="font-semibold text-foreground">{shopScope === 'All' ? 'Weaves & CFC' : `${shopScope} Shop`}</span>.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-3">
+          <button
+            onClick={() => setIsEnquiryOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-card border border-primary/40 text-primary hover:bg-primary/5 rounded-lg transition-colors text-sm font-semibold shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Add Enquiry
+          </button>
           <button
             onClick={() => navigate('/admin/projects')}
             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium shadow-soft"
@@ -135,6 +149,12 @@ export function Dashboard() {
           </table>
         </div>
       </div>
+
+      <WalkInEnquiryModal
+        isOpen={isEnquiryOpen}
+        onClose={() => setIsEnquiryOpen(false)}
+        onSuccess={loadData}
+      />
     </div>
   );
 }

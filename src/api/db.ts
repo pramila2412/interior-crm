@@ -1,11 +1,38 @@
-export type Role = 'Superadmin' | 'Admin' | 'Manager' | 'Staff';
+export type Role = 'Superadmin' | 'Admin' | 'HR' | 'Sales' | 'Installation' | 'Manager' | 'Staff';
+export type ShopName = 'Weaves' | 'CFC';
+export type UserShop = ShopName | 'Both';
+
+export type SelectionImage = {
+  id: string;
+  url: string;
+  code?: string;
+  description?: string;
+};
 
 export type User = {
   id: string;
   name: string;
   email: string;
+  password?: string;
   role: Role;
+  shop?: UserShop;
+  phone?: string;
   avatar?: string;
+};
+
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type LeaveRequest = {
+  id: string;
+  userId: string;
+  userName: string;
+  userRole?: string;
+  shop?: string;
+  startDate: string;
+  endDate: string;
+  reason?: string;
+  status: LeaveStatus;
+  reviewedBy?: string;
+  createdAt?: string;
 };
 
 export type CustomerStatus = 'Enquiry' | 'Measurement' | 'Estimate' | 'Production' | 'Installation';
@@ -16,6 +43,8 @@ export type Customer = {
   phone: string;
   address: string;
   service: string;
+  shop?: ShopName;
+  salesPersonName?: string;
   status: CustomerStatus;
   dateAdded: string;
   notes?: string;
@@ -25,6 +54,8 @@ export type Customer = {
   measurements?: string;
   measurementDate?: string;
   fabricDetails?: string;
+  materialCode?: string;
+  selectionImages?: SelectionImage[];
   productionTimeline?: string;
   deliveryDate?: string;
 };
@@ -35,12 +66,19 @@ export type Project = {
   id: string;
   projectName: string;
   customerName: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  shop?: ShopName;
+  salesPersonName?: string;
   category: string;
   status: ProjectStatus;
   startDate: string;
   endDate: string;
   budget: number;
   progress: number; // 0 to 100
+  materialCode?: string;
+  selectionNotes?: string;
+  selectionImages?: SelectionImage[];
 };
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
@@ -55,6 +93,7 @@ export type Task = {
   dueDate?: string;
   projectId?: string;
   projectName?: string;
+  shop?: ShopName;
   assigneeName?: string;
 };
 
@@ -73,6 +112,7 @@ export type Quotation = {
   projectId: string;
   projectName: string;
   customerName: string;
+  shop?: ShopName;
   date: string;
   status: QuotationStatus;
   items: LineItem[];
@@ -88,6 +128,7 @@ export type Order = {
   projectId: string;
   projectName: string;
   customerName: string;
+  shop?: ShopName;
   vendor?: string;
   date: string;
   expectedDelivery?: string;
@@ -103,6 +144,7 @@ export type ProductionJob = {
   projectId: string;
   projectName: string;
   customerName?: string;
+  shop?: ShopName;
   priority?: string;
   startDate?: string;
   deadline?: string;
@@ -110,19 +152,29 @@ export type ProductionJob = {
   stage: ProductionStage;
 };
 
-export type InstallationStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'RESCHEDULED';
+export type InstallationAssignee = {
+  userId: string;
+  name: string;
+};
+
+export type InstallationStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'PENDING' | 'COMPLETED' | 'RESCHEDULED';
 export type Installation = {
   id: string;
   projectId: string;
   projectName: string;
+  shop?: ShopName;
   customerName: string;
+  customerPhone?: string;
   assigneeName?: string;
+  assignees?: InstallationAssignee[];
   teamLead?: string;
   address?: string;
   timeSlot?: string;
   scheduledDate: string;
   status: InstallationStatus;
   notes?: string;
+  pendingNotes?: string;
+  completedAt?: string;
 };
 
 export type InventoryCategory = 'FABRIC' | 'HARDWARE' | 'ACCESSORY';
@@ -143,6 +195,7 @@ export type Payment = {
   projectId: string;
   projectName: string;
   customerName: string;
+  shop?: ShopName;
   type: PaymentType;
   amount: number;
   dueDate: string;
@@ -179,6 +232,7 @@ export type CalendarEvent = {
   type: 'meeting' | 'installation' | 'measurement' | 'deadline';
   projectId?: string;
   customerId?: string;
+  shop?: ShopName;
 };
 
 // Initial Mock Data

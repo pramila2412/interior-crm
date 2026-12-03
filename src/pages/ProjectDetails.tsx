@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getProjectById, updateProjectStatus, getQuotations, getOrders, getProductionJobs, getInstallations } from '../api/services';
-import { type Project, type ProjectStatus, type Quotation, type Order, type ProductionJob, type Installation } from '../api/db';
-import { ArrowLeft, Calendar, IndianRupee, Activity, FolderKanban, Briefcase, Link, Check, ExternalLink } from 'lucide-react';
+import { getProjectById, updateProjectStatus, updateProjectDetails, getQuotations, getOrders, getProductionJobs, getInstallations } from '../api/services';
+import { type Project, type ProjectStatus, type Quotation, type Order, type ProductionJob, type Installation, type SelectionImage } from '../api/db';
+import { ArrowLeft, Calendar, IndianRupee, Activity, FolderKanban, Briefcase, Link, Check, ExternalLink, ImagePlus, Store } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { Modal } from '../components/ui/Modal';
+import { MaterialSelectionsGallery } from '../components/MaterialSelectionsGallery';
+import { compressImageFile } from '../lib/imageUtils';
 
 const STATUSES: ProjectStatus[] = ['Enquiry', 'Measurement', 'Estimate', 'Production', 'Installation'];
 
@@ -60,6 +62,29 @@ export function ProjectDetails() {
     await updateProjectStatus(project.id, newStatus);
   };
 
+  const handleUploadMoreImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!project) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    try {
+      const uploaded: SelectionImage[] = await Promise.all(
+        files.map(async (file, idx) => ({
+          id: `${Date.now()}-${idx}`,
+          url: await compressImageFile(file),
+          code: project.materialCode || '',
+          description: '',
+        }))
+      );
+      const nextImages = [...(project.selectionImages || []), ...uploaded];
+      const updated = await updateProjectDetails(project.id, { selectionImages: nextImages });
+      setProject(updated);
+    } catch (err) {
+      console.error('Failed to upload image', err);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   if (loading) {
     return <div className="text-center py-10 text-muted">Loading project details...</div>;
   }
@@ -86,10 +111,22 @@ export function ProjectDetails() {
             <ArrowLeft className="w-5 h-5 text-foreground" />
           </button>
           <div>
-            <h1 className="text-3xl font-semibold text-primary flex items-center gap-3">
-              {project.projectName}
-            </h1>
-            <p className="text-muted mt-1 text-sm">Customer: <span className="font-medium text-foreground">{project.customerName}</span></p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-3xl font-semibold text-primary flex items-center gap-3">
+                {project.projectName}
+              </h1>
+              {project.shop && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary text-foreground text-xs font-semibold border border-border">
+                  <Store className="w-3 h-3 text-primary" />
+                  {project.shop}
+                </span>
+              )}
+            </div>
+            <p className="text-muted mt-1 text-sm">
+              Customer: <span className="font-medium text-foreground">{project.customerName}</span>
+              {project.customerPhone ? ` · ${project.customerPhone}` : ''}
+              {project.salesPersonName ? ` · Sales: ${project.salesPersonName}` : ''}
+            </p>
           </div>
         </div>
         
@@ -179,6 +216,30 @@ export function ProjectDetails() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Details Panel */}
         <div className="lg:col-span-2 space-y-6">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Showroom Selections &amp; Estimator Reference
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold cursor-pointer transition-colors">
+                <ImagePlus className="w-3.5 h-3.5" />
+                Add Material Photos
+                <input type="file" accept="image/*" multiple onChange={handleUploadMoreImages} className="hidden" />
+              </label>
+            </div>
+            <MaterialSelectionsGallery
+              images={project.selectionImages}
+              materialCode={project.materialCode}
+              selectionNotes={project.selectionNotes}
+              title="Selected Materials, Codes & Showroom Photos"
+            />
+            {(!project.selectionImages || project.selectionImages.length === 0) && !project.materialCode && !project.selectionNotes && (
+              <div className="bg-card p-5 rounded-2xl border border-dashed border-border text-sm text-muted text-center">
+                No material images or showroom notes uploaded for this project yet.
+              </div>
+            )}
+          </div>
+
           <div className="bg-card p-6 rounded-2xl border border-border shadow-sm">
             <h2 className="text-xl font-semibold mb-6 flex items-center gap-2 text-foreground">
               <Activity className="w-5 h-5 text-primary" />

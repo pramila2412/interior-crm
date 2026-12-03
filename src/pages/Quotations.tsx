@@ -4,6 +4,7 @@ import { type Quotation, type QuotationStatus, type LineItem, type Project } fro
 import { FileText, Plus, Trash2, Download, FileEdit, IndianRupee, ArrowLeft } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { downloadQuotationPdf } from '../lib/quotationPdf';
+import { MaterialSelectionsGallery } from '../components/MaterialSelectionsGallery';
 
 export function Quotations() {
   const [quotations, setQuotations] = useState<Quotation[]>([]);
@@ -65,12 +66,13 @@ export function Quotations() {
     if (!project) return;
 
     if (editingQuoteId) {
-      await updateQuotation(editingQuoteId, { items, subtotal, tax, total, projectId: project.id, projectName: project.projectName, customerName: project.customerName });
+      await updateQuotation(editingQuoteId, { items, subtotal, tax, total, projectId: project.id, projectName: project.projectName, customerName: project.customerName, shop: project.shop });
     } else {
       await addQuotation({
         projectId: project.id,
         projectName: project.projectName,
         customerName: project.customerName,
+        shop: project.shop,
         date: new Date().toISOString().split('T')[0],
         status: 'DRAFT',
         items,
@@ -307,6 +309,20 @@ export function Quotations() {
                 Save Quotation
               </button>
             </div>
+
+            {(() => {
+              const selectedProj = projects.find(p => p.id === selectedProjectId);
+              if (!selectedProj) return null;
+              return (
+                <MaterialSelectionsGallery
+                  compact
+                  title="Sales Material Selections"
+                  images={selectedProj.selectionImages}
+                  materialCode={selectedProj.materialCode}
+                  selectionNotes={selectedProj.selectionNotes}
+                />
+              );
+            })()}
           </div>
         </div>
       )}

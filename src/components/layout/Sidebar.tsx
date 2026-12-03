@@ -1,26 +1,51 @@
 import { NavLink } from 'react-router-dom';
-import { 
-  LayoutDashboard, Users, UserSquare2, LogOut, Calendar, 
-  FolderKanban, CheckSquare, FileText, ShoppingCart, 
-  Hammer, Wrench, CreditCard, Package, BarChart3, Settings2, Menu, X
+import {
+  LayoutDashboard,
+  Users,
+  UserSquare2,
+  LogOut,
+  Calendar,
+  FolderKanban,
+  CheckSquare,
+  FileText,
+  ShoppingCart,
+  Hammer,
+  Wrench,
+  CreditCard,
+  Package,
+  BarChart3,
+  Settings2,
+  Menu,
+  X,
+  CalendarOff,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { getStoredUser, clearStoredUser } from '../../lib/auth';
+import type { Role } from '../../api/db';
 
-const navItems = [
-  { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
-  { label: 'Projects', path: '/admin/projects', icon: FolderKanban },
-  { label: 'Tasks', path: '/admin/tasks', icon: CheckSquare },
-  { label: 'Customers', path: '/admin/customers', icon: Users },
-  { label: 'Quotations', path: '/admin/quotations', icon: FileText },
-  { label: 'Orders', path: '/admin/orders', icon: ShoppingCart },
-  { label: 'Production', path: '/admin/production', icon: Hammer },
-  { label: 'Installations', path: '/admin/installations', icon: Wrench },
-  { label: 'Payments', path: '/admin/payments', icon: CreditCard },
-  { label: 'Inventory', path: '/admin/inventory', icon: Package },
-  { label: 'Reports', path: '/admin/reports', icon: BarChart3 },
-  { label: 'Project Calendar', path: '/admin/calendar', icon: Calendar },
-  { label: 'Manage Web Services', path: '/admin/services', icon: Settings2 },
-  { label: 'Staff Management', path: '/admin/users', icon: UserSquare2 },
+interface NavItem {
+  label: string;
+  path: string;
+  icon: typeof LayoutDashboard;
+  roles: Role[];
+}
+
+const ALL_NAV_ITEMS: NavItem[] = [
+  { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, roles: ['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff'] },
+  { label: 'Projects', path: '/admin/projects', icon: FolderKanban, roles: ['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff'] },
+  { label: 'Tasks', path: '/admin/tasks', icon: CheckSquare, roles: ['Superadmin', 'Admin', 'Manager', 'Staff'] },
+  { label: 'Customers', path: '/admin/customers', icon: Users, roles: ['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff'] },
+  { label: 'Quotations', path: '/admin/quotations', icon: FileText, roles: ['Superadmin', 'Admin', 'Sales', 'Manager'] },
+  { label: 'Orders', path: '/admin/orders', icon: ShoppingCart, roles: ['Superadmin', 'Admin', 'Manager'] },
+  { label: 'Production', path: '/admin/production', icon: Hammer, roles: ['Superadmin', 'Admin', 'Manager'] },
+  { label: 'Installations', path: '/admin/installations', icon: Wrench, roles: ['Superadmin', 'Admin', 'Installation', 'Manager'] },
+  { label: 'Payments', path: '/admin/payments', icon: CreditCard, roles: ['Superadmin', 'Admin', 'Manager'] },
+  { label: 'Inventory', path: '/admin/inventory', icon: Package, roles: ['Superadmin', 'Admin', 'Sales', 'Manager'] },
+  { label: 'Reports', path: '/admin/reports', icon: BarChart3, roles: ['Superadmin', 'Admin', 'Manager'] },
+  { label: 'Project Calendar', path: '/admin/calendar', icon: Calendar, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation', 'Manager'] },
+  { label: 'Leave Management', path: '/admin/leaves', icon: CalendarOff, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation'] },
+  { label: 'Manage Web Services', path: '/admin/services', icon: Settings2, roles: ['Superadmin', 'Admin'] },
+  { label: 'Staff Management', path: '/admin/users', icon: UserSquare2, roles: ['Superadmin', 'Admin', 'HR'] },
 ];
 
 interface SidebarProps {
@@ -31,13 +56,36 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
+  const user = getStoredUser();
+  const role: Role = user?.role || 'Admin';
+
+  const navItems = ALL_NAV_ITEMS.filter((item) => item.roles.includes(role)).map((item) => {
+    if (role === 'Installation' && item.path === '/admin/installations') {
+      return { ...item, label: 'My Installations' };
+    }
+    if ((role === 'Installation' || role === 'Sales') && item.path === '/admin/leaves') {
+      return { ...item, label: 'My Leaves' };
+    }
+    return item;
+  });
+
+  const shopSubLabel =
+    role === 'Superadmin' || role === 'HR' || role === 'Installation'
+      ? 'Weaves & CFC'
+      : `${user?.shop || 'Weaves'} Shop`;
+
+  const handleLogoutClick = () => {
+    clearStoredUser();
+    onMobileClose?.();
+  };
+
   return (
     <>
       {/* ── Mobile Sidebar (Drawer) ────────────────────────────────────────── */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 bg-sidebarBg border-r border-border/80 flex flex-col transition-transform duration-300 ease-in-out lg:hidden shadow-premium",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
+          'fixed inset-y-0 left-0 z-50 w-64 bg-sidebarBg border-r border-border/80 flex flex-col transition-transform duration-300 ease-in-out lg:hidden shadow-premium',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         <div className="h-20 flex items-center justify-between px-4 mt-1 border-b border-border/50 shrink-0">
@@ -47,7 +95,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
             </div>
             <div>
               <p className="text-base font-bold tracking-tight text-foreground leading-tight">AuraDesign</p>
-              <p className="text-xs text-muted mt-0.5">Workspace</p>
+              <p className="text-xs text-muted mt-0.5">{shopSubLabel}</p>
             </div>
           </div>
           <button
@@ -60,7 +108,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
 
         <div className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
           <div className="text-[11px] font-semibold text-muted uppercase tracking-wider mb-2 px-3">
-            Workspace
+            {role} Workspace
           </div>
           {navItems.map((item) => (
             <NavLink
@@ -70,16 +118,16 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
               onClick={onMobileClose}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                  'flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors',
                   isActive
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-foreground/80 hover:bg-black/5 hover:text-foreground"
+                    ? 'bg-primary/10 text-primary font-semibold'
+                    : 'text-foreground/80 hover:bg-black/5 hover:text-foreground'
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <item.icon className={cn("w-4 h-4 shrink-0", isActive ? "text-primary" : "text-muted")} />
+                  <item.icon className={cn('w-4 h-4 shrink-0', isActive ? 'text-primary' : 'text-muted')} />
                   {item.label}
                 </>
               )}
@@ -90,7 +138,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
         <div className="p-2 border-t border-border/50 shrink-0">
           <NavLink
             to="/login"
-            onClick={onMobileClose}
+            onClick={handleLogoutClick}
             className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-muted hover:bg-destructive/10 hover:text-destructive transition-colors"
           >
             <LogOut className="w-4 h-4 shrink-0" />
@@ -102,27 +150,24 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
       {/* ── Desktop Sidebar ────────────────────────────────────────────────── */}
       <aside
         className={cn(
-          "hidden lg:flex flex-shrink-0 flex-col h-full bg-sidebarBg transition-all duration-300 relative border-r border-border/40 select-none",
-          collapsed ? "w-16" : "w-64"
+          'hidden lg:flex flex-shrink-0 flex-col h-full bg-sidebarBg transition-all duration-300 relative border-r border-border/40 select-none',
+          collapsed ? 'w-16' : 'w-64'
         )}
       >
-        {/* Header row: Logo + hamburger */}
         <div
           className={cn(
-            "h-20 flex items-center mt-1 mb-1 overflow-hidden shrink-0",
-            collapsed ? "px-3 justify-center" : "px-4 gap-3"
+            'h-20 flex items-center mt-1 mb-1 overflow-hidden shrink-0',
+            collapsed ? 'px-3 justify-center' : 'px-4 gap-3'
           )}
         >
-          {/* Hamburger toggle */}
           <button
             onClick={onToggle}
             className="w-7 h-7 rounded-md flex items-center justify-center text-muted hover:text-foreground hover:bg-black/5 transition-colors shrink-0"
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <Menu className="w-4 h-4" />
           </button>
 
-          {/* Logo + Brand name */}
           {!collapsed && (
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -132,17 +177,16 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
                 <p className="text-base font-bold tracking-tight text-foreground leading-tight truncate">
                   AuraDesign
                 </p>
-                <p className="text-xs text-muted mt-0.5">Workspace</p>
+                <p className="text-xs text-muted mt-0.5 truncate">{shopSubLabel}</p>
               </div>
             </div>
           )}
         </div>
 
-        {/* Navigation list */}
         <div className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
           {!collapsed && (
             <div className="text-[11px] font-semibold text-muted uppercase tracking-wider mb-2 px-3">
-              Workspace
+              {role} Workspace
             </div>
           )}
 
@@ -154,11 +198,11 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
               title={collapsed ? item.label : undefined}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                  collapsed && "justify-center px-2",
+                  'flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors',
+                  collapsed && 'justify-center px-2',
                   isActive
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-foreground/80 hover:bg-black/5 hover:text-foreground"
+                    ? 'bg-primary/10 text-primary font-semibold'
+                    : 'text-foreground/80 hover:bg-black/5 hover:text-foreground'
                 )
               }
             >
@@ -166,8 +210,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
                 <>
                   <item.icon
                     className={cn(
-                      "w-4 h-4 shrink-0 transition-colors",
-                      isActive ? "text-primary" : "text-muted"
+                      'w-4 h-4 shrink-0 transition-colors',
+                      isActive ? 'text-primary' : 'text-muted'
                     )}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}
@@ -177,14 +221,14 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
           ))}
         </div>
 
-        {/* Bottom actions */}
-        <div className={cn("p-2 border-t border-border/50 shrink-0", collapsed && "px-2")}>
+        <div className={cn('p-2 border-t border-border/50 shrink-0', collapsed && 'px-2')}>
           <NavLink
             to="/login"
-            title={collapsed ? "Logout" : undefined}
+            onClick={handleLogoutClick}
+            title={collapsed ? 'Logout' : undefined}
             className={cn(
-              "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors text-muted hover:bg-destructive/10 hover:text-destructive",
-              collapsed && "justify-center px-2"
+              'flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors text-muted hover:bg-destructive/10 hover:text-destructive',
+              collapsed && 'justify-center px-2'
             )}
           >
             <LogOut className="w-4 h-4 shrink-0" />
