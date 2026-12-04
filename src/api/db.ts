@@ -58,9 +58,41 @@ export type Customer = {
   selectionImages?: SelectionImage[];
   productionTimeline?: string;
   deliveryDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type ProjectStatus = 'Enquiry' | 'Measurement' | 'Estimate' | 'Production' | 'Installation';
+
+export type ProjectMeasurement = {
+  id: string;
+  room: string;
+  details: string;
+  recordedBy?: string;
+  createdAt?: string;
+};
+
+export type TimelineLogType =
+  | 'SYSTEM_EVENT'
+  | 'NOTE'
+  | 'CALL'
+  | 'TASK'
+  | 'STAGE_CHANGE'
+  | 'ASSIGNMENT'
+  | 'MEASUREMENT'
+  | 'QUOTATION'
+  | 'PRODUCTION'
+  | 'INSTALLATION'
+  | 'PAYMENT';
+
+export type ProjectTimelineLog = {
+  id: string;
+  type: TimelineLogType;
+  title?: string;
+  content: string;
+  actorName?: string;
+  createdAt: string;
+};
 
 export type Project = {
   id: string;
@@ -70,6 +102,7 @@ export type Project = {
   customerAddress?: string;
   shop?: ShopName;
   salesPersonName?: string;
+  assignedTo?: string;
   category: string;
   status: ProjectStatus;
   startDate: string;
@@ -79,6 +112,22 @@ export type Project = {
   materialCode?: string;
   selectionNotes?: string;
   selectionImages?: SelectionImage[];
+  measurements?: ProjectMeasurement[];
+  timelineLogs?: ProjectTimelineLog[];
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type ProjectFullData = {
+  project: Project;
+  customer?: Customer | null;
+  quotations: Quotation[];
+  orders: Order[];
+  productionJobs: ProductionJob[];
+  installations: Installation[];
+  payments: Payment[];
+  tasks: Task[];
+  calendarEvents: CalendarEvent[];
 };
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
@@ -95,6 +144,8 @@ export type Task = {
   projectName?: string;
   shop?: ShopName;
   assigneeName?: string;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type QuotationStatus = 'DRAFT' | 'SENT' | 'APPROVED' | 'REJECTED';
@@ -119,6 +170,8 @@ export type Quotation = {
   subtotal: number;
   tax: number;
   total: number;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type OrderStatus = 'PROCESSING' | 'READY' | 'DELIVERED';
@@ -135,6 +188,8 @@ export type Order = {
   status: OrderStatus;
   amount: number;
   itemsCount: number;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type ProductionStage = 'IN_PROGRESS' | 'COMPLETED';
@@ -150,6 +205,8 @@ export type ProductionJob = {
   deadline?: string;
   assigneeName?: string;
   stage: ProductionStage;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type InstallationAssignee = {
@@ -175,6 +232,8 @@ export type Installation = {
   notes?: string;
   pendingNotes?: string;
   completedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type InventoryCategory = 'FABRIC' | 'HARDWARE' | 'ACCESSORY';
@@ -201,6 +260,8 @@ export type Payment = {
   dueDate: string;
   paidAt?: string;
   status: PaymentStatus;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type PortalData = {

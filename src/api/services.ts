@@ -24,6 +24,9 @@ import type {
   LeaveStatus,
   ShopName,
   SelectionImage,
+  ProjectFullData,
+  ProjectMeasurement,
+  ProjectTimelineLog,
 } from './db';
 import { filterByShopScope, getDefaultShopForCreation, getStoredUser } from '../lib/auth';
 
@@ -120,6 +123,67 @@ export const addProject = async (project: Omit<Project, 'id' | 'progress'>): Pro
       progress: 0,
     }),
   });
+};
+
+export const getProjectFullDetails = async (id: string): Promise<ProjectFullData> => {
+  try {
+    return await fetchAPI(`/projects/${id}/full`);
+  } catch {
+    const project = await getProjectById(id);
+    if (!project) throw new Error('Project not found');
+
+    const [customers, quotations, orders, productionJobs, installations, payments, tasks, calendarEvents] =
+      await Promise.all([
+        getCustomers({ skipShopFilter: true }).catch(() => [] as Customer[]),
+        getQuotations({ skipShopFilter: true }).catch(() => [] as Quotation[]),
+        getOrders({ skipShopFilter: true }).catch(() => [] as Order[]),
+        getProductionJobs({ skipShopFilter: true }).catch(() => [] as ProductionJob[]),
+        getInstallations({ skipShopFilter: true }).catch(() => [] as Installation[]),
+        getPayments({ skipShopFilter: true }).catch(() => [] as Payment[]),
+        getTasks().catch(() => [] as Task[]),
+        getCalendarEvents().catch(() => [] as CalendarEvent[]),
+      ]);
+
+    const customer = customers.find((c) => c.name === project.customerName) || null;
+    return {
+      project,
+      customer,
+      quotations: quotations.filter((q) => q.projectId === id),
+      orders: orders.filter((o) => o.projectId === id),
+      productionJobs: productionJobs.filter((j) => j.projectId === id),
+      installations: installations.filter((i) => i.projectId === id),
+      payments: payments.filter((p) => p.projectId === id),
+      tasks: tasks.filter((t) => t.projectId === id),
+      calendarEvents: calendarEvents.filter((e) => e.projectId === id),
+    };
+  }
+};
+
+export const addProjectLog = async (
+  projectId: string,
+  payload: { type: ProjectTimelineLog['type']; content: string; actorName?: string }
+): Promise<ProjectTimelineLog> => {
+  return fetchAPI(`/projects/${projectId}/logs`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const addProjectMeasurement = async (
+  projectId: string,
+  payload: { room: string; details: string; recordedBy?: string }
+): Promise<ProjectMeasurement> => {
+  return fetchAPI(`/projects/${projectId}/measurements`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const deleteProjectMeasurement = async (
+  projectId: string,
+  measurementId: string
+): Promise<void> => {
+  await fetchAPI(`/projects/${projectId}/measurements/${measurementId}`, { method: 'DELETE' });
 };
 
 // Sales Walk-In Enquiry (creates customer & enquiry project with showroom material selections & images)

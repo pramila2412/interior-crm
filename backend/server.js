@@ -89,6 +89,27 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
+// Helper to append chronological timeline events onto a Project
+async function pushProjectTimeline(projectId, { type = 'SYSTEM_EVENT', title = '', content, actorName = 'System' }) {
+  if (!projectId || !content) return;
+  try {
+    await Project.findByIdAndUpdate(projectId, {
+      $push: {
+        timelineLogs: {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          type,
+          title,
+          content,
+          actorName,
+          createdAt: new Date()
+        }
+      }
+    });
+  } catch (err) {
+    console.error('Failed to push project timeline log:', err.message);
+  }
+}
+
 // Generic Routes Factory
 const createRoutes = (Model, path) => {
   // GET all (supports optional ?shop=Weaves or ?shop=CFC filter)
@@ -156,6 +177,54 @@ const createRoutes = (Model, path) => {
 
       const newItem = new Model(payload);
       const saved = await newItem.save();
+
+      // Log creation events to project timeline
+      if (path === '/api/projects') {
+        await pushProjectTimeline(saved._id.toString(), {
+          type: 'SYSTEM_EVENT',
+          title: 'Project Enquiry Created',
+          content: `Project "${saved.projectName}" created in ${saved.status || 'Enquiry'} stage (${saved.shop || 'Weaves'}).`,
+          actorName: saved.salesPersonName || 'System'
+        });
+      } else if (path === '/api/quotations' && saved.projectId) {
+        await pushProjectTimeline(saved.projectId, {
+          type: 'QUOTATION',
+          title: 'Quotation Created',
+          content: `Quotation generated (${saved.status}) for ₹${Number(saved.total || 0).toLocaleString('en-IN')}.`,
+          actorName: 'Estimator'
+        });
+      } else if (path === '/api/orders' && saved.projectId) {
+        await pushProjectTimeline(saved.projectId, {
+          type: 'SYSTEM_EVENT',
+          title: 'Purchase Order Placed',
+          content: `PO ${saved.poNumber || ''} created for ${saved.vendor || 'Vendor'} (₹${Number(saved.amount || 0).toLocaleString('en-IN')}).`,
+          actorName: 'Operations'
+        });
+      } else if (path === '/api/installations' && saved.projectId) {
+        const who = saved.assigneeName ? `Assigned to ${saved.assigneeName}` : 'Unassigned';
+        await pushProjectTimeline(saved.projectId, {
+          type: 'INSTALLATION',
+          title: 'Installation Scheduled',
+          content: `Scheduled for ${saved.scheduledDate || 'TBD'} (${who}).`,
+          actorName: 'Admin'
+        });
+      } else if (path === '/api/payments' && saved.projectId) {
+        await pushProjectTimeline(saved.projectId, {
+          type: 'PAYMENT',
+          title: 'Payment Milestone Added',
+          content: `${saved.type || 'ADVANCE'} payment of ₹${Number(saved.amount || 0).toLocaleString('en-IN')} (${saved.status || 'PENDING'}).`,
+          actorName: 'Accounts'
+        });
+      } else if (path === '/api/tasks' && saved.projectId) {
+        const who = saved.assigneeName ? `assigned to ${saved.assigneeName}` : 'currently unassigned';
+        await pushProjectTimeline(saved.projectId, {
+          type: 'TASK',
+          title: 'Task Created',
+          content: `Task "${saved.title}" (${saved.priority || 'MEDIUM'}) ${who}.`,
+          actorName: 'Team'
+        });
+      }
+
       res.status(201).json(saved);
     } catch (err) {
       if (err.code === 11000) {
@@ -210,10 +279,51 @@ const createRoutes = (Model, path) => {
           await Project.findByIdAndUpdate(updated.projectId, {
             customerAddress: patchBody.address
           });
+          if (oldDoc.address !== updated.address && updated.address) {
+            await pushProjectTimeline(updated.projectId, {
+              type: 'INSTALLATION',
+              title: 'Site Address Updated',
+              content: `Customer site address updated to: ${updated.address}`,
+              actorName: updated.assigneeName || 'Installation Team'
+            });
+          }
+        }
+      }
+
+      if (path === '/api/installations') {
+        if (patchBody.assignees !== undefined && oldDoc.assigneeName !== updated.assigneeName && updated.projectId) {
+          await pushProjectTimeline(updated.projectId, {
+            type: 'ASSIGNMENT',
+            title: 'Installation Team Updated',
+            content: updated.assigneeName
+              ? `Installation assigned to: ${updated.assigneeName}`
+              : 'Installation assignment cleared (Unassigned).',
+            actorName: 'Admin'
+          });
+        }
+        if (oldDoc.status !== updated.status && updated.projectId) {
+          await pushProjectTimeline(updated.projectId, {
+            type: 'INSTALLATION',
+            title: `Installation ${updated.status.replace(/_/g, ' ')}`,
+            content:
+              updated.status === 'PENDING' && updated.pendingNotes
+                ? `Marked PENDING: ${updated.pendingNotes}`
+                : `Installation status changed from ${oldDoc.status} to ${updated.status}.`,
+            actorName: updated.assigneeName || 'Installation Team'
+          });
         }
       }
 
       // BUSINESS LOGIC PIPELINE
+      if (path === '/api/quotations' && oldDoc.status !== updated.status && updated.projectId) {
+        await pushProjectTimeline(updated.projectId, {
+          type: 'QUOTATION',
+          title: `Quotation ${updated.status}`,
+          content: `Estimate (₹${Number(updated.total || 0).toLocaleString('en-IN')}) marked ${updated.status}.`,
+          actorName: updated.status === 'APPROVED' ? updated.customerName || 'Client' : 'Team'
+        });
+      }
+
       if (path === '/api/quotations' && oldDoc.status !== 'SENT' && updated.status === 'SENT') {
         const project = await Project.findById(updated.projectId);
         if (project && (project.status === 'Enquiry' || project.status === 'Measurement')) {
@@ -221,11 +331,17 @@ const createRoutes = (Model, path) => {
           if (updated.customerName) {
             await Customer.findOneAndUpdate({ name: updated.customerName }, { status: 'Estimate' });
           }
+          await pushProjectTimeline(updated.projectId, {
+            type: 'STAGE_CHANGE',
+            title: 'Stage Moved to Estimate',
+            content: `Project automatically advanced from ${project.status} to Estimate after quotation sent.`,
+            actorName: 'System'
+          });
         }
       }
 
       if (path === '/api/quotations' && oldDoc.status !== 'APPROVED' && updated.status === 'APPROVED') {
-        await Order.create({
+        const po = await Order.create({
           poNumber: `PO-${Date.now().toString().slice(-6)}`,
           projectId: updated.projectId,
           projectName: updated.projectName,
@@ -238,22 +354,74 @@ const createRoutes = (Model, path) => {
           status: 'PROCESSING',
           expectedDelivery: new Date(Date.now() + 7*24*60*60*1000).toISOString().split('T')[0]
         });
+        await pushProjectTimeline(updated.projectId, {
+          type: 'SYSTEM_EVENT',
+          title: 'Draft Purchase Order Created',
+          content: `Auto-generated Purchase Order ${po.poNumber} upon estimate approval.`,
+          actorName: 'System'
+        });
       }
 
-      if (path === '/api/projects' && oldDoc.status !== updated.status) {
-        if (updated.customerName) {
-          await Customer.findOneAndUpdate(
-            { name: updated.customerName },
-            { status: updated.status }
-          );
+      if (path === '/api/projects') {
+        if (oldDoc.status !== updated.status) {
+          if (updated.customerName) {
+            await Customer.findOneAndUpdate(
+              { name: updated.customerName },
+              { status: updated.status }
+            );
+          }
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'STAGE_CHANGE',
+            title: `Stage Changed: ${updated.status}`,
+            content: `Project moved from ${oldDoc.status} to ${updated.status}.`,
+            actorName: 'Admin'
+          });
+        }
+        if (patchBody.assignedTo !== undefined && oldDoc.assignedTo !== updated.assignedTo) {
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'ASSIGNMENT',
+            title: 'Project Coordinator Updated',
+            content: updated.assignedTo
+              ? `Project assigned to ${updated.assignedTo}.`
+              : 'Project coordinator unassigned.',
+            actorName: 'Superadmin'
+          });
         }
       }
 
-      if (path === '/api/customers' && oldDoc.status !== updated.status) {
-        await Project.updateMany(
-          { customerName: updated.name },
-          { status: updated.status }
-        );
+      if (path === '/api/customers') {
+        if (oldDoc.status !== updated.status) {
+          await Project.updateMany(
+            { customerName: updated.name },
+            { status: updated.status }
+          );
+        }
+        if (
+          (patchBody.measurements && patchBody.measurements !== oldDoc.measurements) ||
+          (patchBody.measurementDate && patchBody.measurementDate !== oldDoc.measurementDate)
+        ) {
+          const linkedProjects = await Project.find({ customerName: updated.name });
+          for (const lp of linkedProjects) {
+            await pushProjectTimeline(lp._id.toString(), {
+              type: 'MEASUREMENT',
+              title: 'Site Measurement Recorded',
+              content: [
+                updated.measurementDate ? `Date: ${updated.measurementDate}` : null,
+                updated.measurements ? `Details: ${updated.measurements}` : null
+              ].filter(Boolean).join(' · ') || 'Measurement details updated on customer profile.',
+              actorName: 'Team'
+            });
+          }
+        }
+      }
+
+      if (path === '/api/orders' && oldDoc.status !== updated.status && updated.projectId) {
+        await pushProjectTimeline(updated.projectId, {
+          type: 'SYSTEM_EVENT',
+          title: `Order ${updated.status}`,
+          content: `Purchase Order ${updated.poNumber || ''} updated to ${updated.status}.`,
+          actorName: 'Operations'
+        });
       }
 
       if (path === '/api/orders' && oldDoc.status !== 'DELIVERED' && updated.status === 'DELIVERED') {
@@ -272,6 +440,12 @@ const createRoutes = (Model, path) => {
           });
         }
         await Project.findByIdAndUpdate(updated.projectId, { status: 'Production' });
+        await pushProjectTimeline(updated.projectId, {
+          type: 'PRODUCTION',
+          title: 'Pushed to Production Floor',
+          content: `Materials delivered; project moved to Production stage.`,
+          actorName: 'System'
+        });
       }
 
       if (path === '/api/production' && oldDoc.stage !== 'COMPLETED' && updated.stage === 'COMPLETED') {
@@ -304,6 +478,21 @@ const createRoutes = (Model, path) => {
         });
 
         await Project.findByIdAndUpdate(updated.projectId, { status: 'Installation' });
+        await pushProjectTimeline(updated.projectId, {
+          type: 'PRODUCTION',
+          title: 'Production Completed & Installation Scheduled',
+          content: `Production job completed and queued for Installation.`,
+          actorName: updated.assigneeName || 'Production Floor'
+        });
+      }
+
+      if (path === '/api/payments' && oldDoc.status !== updated.status && updated.projectId) {
+        await pushProjectTimeline(updated.projectId, {
+          type: 'PAYMENT',
+          title: `Payment ${updated.status}`,
+          content: `${updated.type || 'ADVANCE'} payment of ₹${Number(updated.amount || 0).toLocaleString('en-IN')} marked ${updated.status}.`,
+          actorName: 'Accounts'
+        });
       }
 
       if (path === '/api/payments' && oldDoc.status !== 'COMPLETED' && updated.status === 'COMPLETED' && !updated.paidAt) {
@@ -414,12 +603,145 @@ app.post('/api/sales-enquiry', async (req, res) => {
       progress: 10,
       materialCode,
       selectionNotes,
-      selectionImages
+      selectionImages,
+      timelineLogs: [
+        {
+          id: `${Date.now()}-enq`,
+          type: 'SYSTEM_EVENT',
+          title: 'Walk-In Enquiry Logged',
+          content: `Walk-in enquiry created at ${shop} shop for ${category}${materialCode ? ` (Material: ${materialCode})` : ''}.`,
+          actorName: salesPersonName || 'Sales Desk',
+          createdAt: new Date()
+        }
+      ]
     });
 
     res.status(201).json({ customer, project });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// Project Workspace: full details + synthesized activity timeline + logs + room measurements
+app.get('/api/projects/:id/full', async (req, res) => {
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const projId = project._id.toString();
+    const [customer, quotations, orders, productionJobs, installations, payments, tasks, calendarEvents] = await Promise.all([
+      Customer.findOne({ name: project.customerName }),
+      Quotation.find({ projectId: projId }).sort({ createdAt: -1 }),
+      Order.find({ projectId: projId }).sort({ createdAt: -1 }),
+      ProductionJob.find({ projectId: projId }).sort({ createdAt: -1 }),
+      Installation.find({ projectId: projId }).sort({ createdAt: -1 }),
+      Payment.find({ projectId: projId }).sort({ createdAt: -1 }),
+      Task.find({ projectId: projId }).sort({ createdAt: -1 }),
+      CalendarEvent.find({ projectId: projId }).sort({ date: -1 })
+    ]);
+
+    res.json({
+      project,
+      customer,
+      quotations,
+      orders,
+      productionJobs,
+      installations,
+      payments,
+      tasks,
+      calendarEvents
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/projects/:id/logs', async (req, res) => {
+  try {
+    const { type = 'NOTE', content, actorName = 'Admin' } = req.body;
+    if (!content || !content.trim()) {
+      return res.status(400).json({ error: 'Log content is required.' });
+    }
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const entry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      title: type === 'CALL' ? 'Call Logged' : type === 'TASK' ? 'Task Created' : 'Internal Note',
+      content: content.trim(),
+      actorName,
+      createdAt: new Date()
+    };
+
+    project.timelineLogs = [...(project.timelineLogs || []), entry];
+    await project.save();
+
+    if (type === 'TASK') {
+      await Task.create({
+        title: content.trim(),
+        projectId: project._id.toString(),
+        projectName: project.projectName,
+        shop: project.shop || 'Weaves',
+        status: 'TODO',
+        priority: 'MEDIUM',
+        assigneeName: project.assignedTo || ''
+      });
+    }
+
+    res.status(201).json(entry);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/projects/:id/measurements', async (req, res) => {
+  try {
+    const { room, details, recordedBy = 'Team' } = req.body;
+    if (!room || !details) {
+      return res.status(400).json({ error: 'Room and measurement details are required.' });
+    }
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const measurement = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      room: room.trim(),
+      details: details.trim(),
+      recordedBy,
+      createdAt: new Date()
+    };
+
+    const timelineEntry = {
+      id: `${Date.now()}-meas`,
+      type: 'MEASUREMENT',
+      title: `Measurement Taken: ${room.trim()}`,
+      content: details.trim(),
+      actorName: recordedBy,
+      createdAt: new Date()
+    };
+
+    project.measurements = [...(project.measurements || []), measurement];
+    project.timelineLogs = [...(project.timelineLogs || []), timelineEntry];
+    await project.save();
+
+    res.status(201).json(measurement);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/projects/:id/measurements/:measurementId', async (req, res) => {
+  try {
+    const project = await Project.findByIdAndUpdate(
+      req.params.id,
+      { $pull: { measurements: { id: req.params.measurementId } } },
+      { new: true }
+    );
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

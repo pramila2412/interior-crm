@@ -7,6 +7,23 @@ const selectionImageSchema = new mongoose.Schema({
   description: String
 }, { _id: false });
 
+const measurementEntrySchema = new mongoose.Schema({
+  id: String,
+  room: String,
+  details: String,
+  recordedBy: String,
+  createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
+const timelineLogSchema = new mongoose.Schema({
+  id: String,
+  type: { type: String, default: 'SYSTEM_EVENT' }, // 'SYSTEM_EVENT' | 'NOTE' | 'CALL' | 'STAGE_CHANGE' | 'ASSIGNMENT' | 'MEASUREMENT' | 'QUOTATION' | 'PRODUCTION' | 'INSTALLATION' | 'PAYMENT'
+  title: String,
+  content: { type: String, required: true },
+  actorName: String,
+  createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
 const projectSchema = new mongoose.Schema({
   projectName: { type: String, required: true },
   customerName: String,
@@ -14,6 +31,7 @@ const projectSchema = new mongoose.Schema({
   customerAddress: String,
   shop: { type: String, default: 'Weaves' }, // 'Weaves' | 'CFC'
   salesPersonName: String,
+  assignedTo: String,
   category: String,
   status: { type: String, default: 'Enquiry' },
   startDate: String,
@@ -22,7 +40,9 @@ const projectSchema = new mongoose.Schema({
   progress: { type: Number, default: 0 },
   materialCode: String,
   selectionNotes: String,
-  selectionImages: [selectionImageSchema]
+  selectionImages: [selectionImageSchema],
+  measurements: [measurementEntrySchema],
+  timelineLogs: [timelineLogSchema]
 }, { timestamps: true });
 
 projectSchema.set('toJSON', {
