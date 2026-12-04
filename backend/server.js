@@ -446,15 +446,31 @@ app.get('/api/portal/:id', async (req, res) => {
 
     const [customer, quotations, orders, productionJobs, installations, payments] = await Promise.all([
       Customer.findOne({ name: project.customerName }),
-      Quotation.find({ projectId: project._id.toString(), status: { $in: ['SENT', 'APPROVED'] } }).sort({ createdAt: -1 }),
+      Quotation.find({
+        $or: [
+          { projectId: project._id.toString() },
+          { projectName: project.projectName, customerName: project.customerName }
+        ]
+      }).sort({ createdAt: -1 }),
       Order.find({ projectId: project._id.toString() }).sort({ createdAt: -1 }),
       ProductionJob.find({ projectId: project._id.toString() }).sort({ createdAt: -1 }),
       Installation.find({ projectId: project._id.toString() }).sort({ createdAt: -1 }),
       Payment.find({ projectId: project._id.toString() }).sort({ createdAt: 1 }),
     ]);
 
+    const projectObj = project.toJSON();
+    if ((!projectObj.selectionImages || projectObj.selectionImages.length === 0) && customer?.selectionImages?.length) {
+      projectObj.selectionImages = customer.selectionImages;
+    }
+    if (!projectObj.materialCode && customer?.materialCode) {
+      projectObj.materialCode = customer.materialCode;
+    }
+    if (!projectObj.selectionNotes && customer?.fabricDetails) {
+      projectObj.selectionNotes = customer.fabricDetails;
+    }
+
     res.json({
-      project,
+      project: projectObj,
       customer: customer ? {
         name: customer.name,
         phone: customer.phone,

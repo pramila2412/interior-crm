@@ -341,7 +341,7 @@ export function TrackProject() {
               <div className="space-y-4">
                 {[activeQuote, ...otherQuotes].map((quote, idx) => {
                   const isExpanded =
-                    expandedQuoteId === quote.id || (idx === 0 && (quote.items?.length ?? 0) <= 4);
+                    expandedQuoteId === quote.id || (idx === 0 && expandedQuoteId !== `${quote.id}:closed`);
                   const showToggle = (quote.items?.length ?? 0) > 0;
 
                   return (
@@ -385,7 +385,7 @@ export function TrackProject() {
                           <button
                             type="button"
                             onClick={() =>
-                              setExpandedQuoteId(expandedQuoteId === quote.id ? null : quote.id)
+                              setExpandedQuoteId(isExpanded ? `${quote.id}:closed` : quote.id)
                             }
                             className="text-xs font-medium text-gray-600 hover:text-[#111111] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200"
                           >
@@ -438,7 +438,7 @@ export function TrackProject() {
                           Download PDF
                         </button>
 
-                        {quote.status === 'SENT' && (
+                        {(quote.status === 'SENT' || quote.status === 'DRAFT') && (
                           <button
                             type="button"
                             onClick={() => handleApproveQuote(quote)}

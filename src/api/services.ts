@@ -351,7 +351,18 @@ const DEFAULT_STUDIO = {
 
 export const getPortalProject = async (id: string): Promise<PortalData> => {
   try {
-    return await fetchAPI(`/portal/${id}`);
+    const data: PortalData = await fetchAPI(`/portal/${id}`);
+    // If backend hasn't redeployed yet and filtered out DRAFT quotes, top up from /quotations
+    if (!data.quotations || data.quotations.length === 0) {
+      const allQuotes = await getQuotations({ skipShopFilter: true }).catch(() => [] as Quotation[]);
+      const matchedQuotes = allQuotes.filter(
+        (q) => q.projectId === id || (q.projectName === data.project.projectName && q.customerName === data.project.customerName)
+      );
+      if (matchedQuotes.length > 0) {
+        data.quotations = matchedQuotes;
+      }
+    }
+    return data;
   } catch {
     const project = await getProjectById(id);
     if (!project) {
@@ -386,7 +397,9 @@ export const getPortalProject = async (id: string): Promise<PortalData> => {
           }
         : { name: project.customerName, service: project.category },
       studio: DEFAULT_STUDIO,
-      quotations: quotations.filter((q) => q.projectId === id && (q.status === 'SENT' || q.status === 'APPROVED')),
+      quotations: quotations.filter(
+        (q) => q.projectId === id || (q.projectName === project.projectName && q.customerName === project.customerName)
+      ),
       orders: orders.filter((o) => o.projectId === id),
       productionJobs: productionJobs.filter((j) => j.projectId === id),
       installations: installations.filter((i) => i.projectId === id),
