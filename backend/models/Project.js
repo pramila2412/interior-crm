@@ -10,8 +10,19 @@ const selectionImageSchema = new mongoose.Schema({
 const measurementEntrySchema = new mongoose.Schema({
   id: String,
   room: String,
+  dimensions: String,
+  mountType: String,
+  quantity: String,
   details: String,
   recordedBy: String,
+  createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
+const measurementImageSchema = new mongoose.Schema({
+  id: String,
+  url: String,
+  caption: String,
+  uploadedBy: String,
   createdAt: { type: Date, default: Date.now }
 }, { _id: false });
 
@@ -32,6 +43,11 @@ const projectSchema = new mongoose.Schema({
   shop: { type: String, default: 'Weaves' }, // 'Weaves' | 'CFC'
   salesPersonName: String,
   assignedTo: String,
+  measurementAssignee: String,
+  measurementDate: String,
+  measurementStatus: { type: String, default: 'PENDING' }, // 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+  measurementNotes: String,
+  siteConditions: String,
   category: String,
   status: { type: String, default: 'Enquiry' },
   startDate: String,
@@ -42,6 +58,7 @@ const projectSchema = new mongoose.Schema({
   selectionNotes: String,
   selectionImages: [selectionImageSchema],
   measurements: [measurementEntrySchema],
+  measurementImages: [measurementImageSchema],
   timelineLogs: [timelineLogSchema]
 }, { timestamps: true });
 

@@ -22,6 +22,7 @@ import type {
   User,
   ProjectTimelineLog,
   SelectionImage,
+  MeasurementImage,
   TimelineLogType,
 } from '../api/db';
 import {
@@ -53,6 +54,10 @@ import {
   CheckCircle2,
   Download,
   ArrowUpDown,
+  Camera,
+  Save,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { Modal } from '../components/ui/Modal';
@@ -67,6 +72,9 @@ export function ProjectDetails() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const currentUser = getStoredUser();
+  const isMeasurementUser = currentUser?.role === 'Measurement';
+  const canManageProjectAdmin = currentUser?.role === 'Superadmin' || currentUser?.role === 'Admin';
+  const canEditMeasurements = isMeasurementUser || canManageProjectAdmin;
 
   const [project, setProject] = useState<Project | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -82,11 +90,21 @@ export function ProjectDetails() {
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Room measurement composer
+  // Room measurement composer + site measurement sheet / notes state
   const [showMeasureForm, setShowMeasureForm] = useState(false);
   const [measureRoom, setMeasureRoom] = useState('');
+  const [measureDimensions, setMeasureDimensions] = useState('');
+  const [measureMountType, setMeasureMountType] = useState('');
   const [measureDetails, setMeasureDetails] = useState('');
   const [savingMeasure, setSavingMeasure] = useState(false);
+
+  const [siteAddressDraft, setSiteAddressDraft] = useState('');
+  const [measurementDateDraft, setMeasurementDateDraft] = useState('');
+  const [measurementNotesDraft, setMeasurementNotesDraft] = useState('');
+  const [siteConditionsDraft, setSiteConditionsDraft] = useState('');
+  const [savingMeasureNotes, setSavingMeasureNotes] = useState(false);
+  const [uploadingMeasurePhoto, setUploadingMeasurePhoto] = useState(false);
+  const [zoomMeasureImg, setZoomMeasureImg] = useState<MeasurementImage | null>(null);
 
   // Activity Timeline Log Composer (WaWCRM style)
   const [newLogContent, setNewLogContent] = useState('');
@@ -118,6 +136,11 @@ export function ProjectDetails() {
       setPayments(fullData.payments || []);
       setTasks(fullData.tasks || []);
       setStaffUsers(usersData);
+
+      setSiteAddressDraft(fullData.customer?.address || fullData.project.customerAddress || '');
+      setMeasurementDateDraft(fullData.project.measurementDate || fullData.customer?.measurementDate || '');
+      setMeasurementNotesDraft(fullData.project.measurementNotes || fullData.customer?.measurements || '');
+      setSiteConditionsDraft(fullData.project.siteConditions || '');
     } catch {
       setProject(null);
     } finally {
@@ -141,6 +164,77 @@ export function ProjectDetails() {
     const updated = await updateProjectDetails(project.id, { assignedTo: staffName });
     setProject(updated);
     await loadProject(project.id);
+  };
+
+  const handleAssignMeasurer = async (measurerName: string) => {
+    if (!project) return;
+    const updated = await updateProjectDetails(project.id, { measurementAssignee: measurerName });
+    setProject(updated);
+    await loadProject(project.id);
+  };
+
+  const handleUploadMeasurementPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!project) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingMeasurePhoto(true);
+    try {
+      const uploaded: MeasurementImage[] = await Promise.all(
+        files.map(async (file, idx) => ({
+          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          url: await compressImageFile(file),
+          caption: '',
+          uploadedBy: currentUser?.name || 'Measurement Team',
+          createdAt: new Date().toISOString(),
+        }))
+      );
+      const nextImages = [...(project.measurementImages || []), ...uploaded];
+      const updated = await updateProjectDetails(project.id, {
+        measurementImages: nextImages,
+        measurementStatus:
+          project.measurementStatus === 'COMPLETED' ? 'COMPLETED' : 'IN_PROGRESS',
+        measurementAssignee: project.measurementAssignee || (isMeasurementUser ? currentUser?.name : undefined),
+      });
+      setProject(updated);
+      await loadProject(project.id);
+    } finally {
+      setUploadingMeasurePhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDeleteMeasurementPhoto = async (photoId: string) => {
+    if (!project) return;
+    const nextImages = (project.measurementImages || []).filter((img) => img.id !== photoId);
+    const updated = await updateProjectDetails(project.id, { measurementImages: nextImages });
+    setProject(updated);
+  };
+
+  const handleSaveSiteMeasurementNotes = async (markCompleted = false) => {
+    if (!project) return;
+    setSavingMeasureNotes(true);
+    try {
+      const updates: Partial<Project> = {
+        customerAddress: siteAddressDraft.trim(),
+        measurementDate: measurementDateDraft || new Date().toISOString().split('T')[0],
+        measurementNotes: measurementNotesDraft.trim(),
+        siteConditions: siteConditionsDraft.trim(),
+        measurementAssignee: project.measurementAssignee || (isMeasurementUser ? currentUser?.name : undefined),
+        measurementStatus: markCompleted
+          ? 'COMPLETED'
+          : project.measurementStatus === 'COMPLETED'
+          ? 'COMPLETED'
+          : 'IN_PROGRESS',
+      };
+      if (project.status === 'Enquiry') {
+        updates.status = 'Measurement';
+        updates.progress = 25;
+      }
+      await updateProjectDetails(project.id, updates);
+      await loadProject(project.id);
+    } finally {
+      setSavingMeasureNotes(false);
+    }
   };
 
   const handleUploadMoreImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -168,15 +262,19 @@ export function ProjectDetails() {
 
   const handleAddMeasurement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!project || !measureRoom.trim() || !measureDetails.trim()) return;
+    if (!project || !measureRoom.trim() || (!measureDetails.trim() && !measureDimensions.trim())) return;
     setSavingMeasure(true);
     try {
       await addProjectMeasurement(project.id, {
         room: measureRoom.trim(),
-        details: measureDetails.trim(),
-        recordedBy: currentUser?.name || 'Admin',
+        dimensions: measureDimensions.trim(),
+        mountType: measureMountType.trim(),
+        details: measureDetails.trim() || measureDimensions.trim(),
+        recordedBy: currentUser?.name || 'Measurement Team',
       });
       setMeasureRoom('');
+      setMeasureDimensions('');
+      setMeasureMountType('');
       setMeasureDetails('');
       setShowMeasureForm(false);
       await loadProject(project.id);
@@ -398,10 +496,18 @@ export function ProjectDetails() {
   const assignmentRows = [
     { label: 'Sales Person', assignee: salesAssignee },
     { label: 'Project Lead', assignee: project.assignedTo || '' },
+    { label: 'Measurement Team', assignee: project.measurementAssignee || '' },
     { label: 'Task Assignees', assignee: taskAssignees.join(', ') },
     { label: 'Production Floor', assignee: productionAssignees.join(', ') },
     { label: 'Installation Team', assignee: installationAssignees.join(', ') },
   ];
+
+  const measurers = staffUsers.filter((u) => u.role === 'Measurement');
+  const visibleTimeline = isMeasurementUser
+    ? unifiedTimeline.filter((ev) =>
+        ['SYSTEM_EVENT', 'MEASUREMENT', 'NOTE', 'CALL', 'ASSIGNMENT', 'STAGE_CHANGE'].includes(ev.type)
+      )
+    : unifiedTimeline;
 
   const customerPhone = customer?.phone || project.customerPhone || '';
   const customerAddress = customer?.address || project.customerAddress || '';
@@ -465,51 +571,72 @@ export function ProjectDetails() {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(portalUrl);
-              setCopiedLink(true);
-              setTimeout(() => setCopiedLink(false), 2000);
-              setShowLinkModal(true);
-            }}
-            className={`flex items-center gap-2 px-3 py-1.5 text-sm border rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-              copiedLink
-                ? 'bg-green-50 text-green-700 border-green-200'
-                : 'bg-card border-border text-muted hover:text-foreground'
-            }`}
-          >
-            {copiedLink ? <Check className="w-4 h-4 shrink-0" /> : <LinkIcon className="w-4 h-4 shrink-0" />}
-            {copiedLink ? 'Copied Link' : 'Share Portal'}
-          </button>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted whitespace-nowrap">Lead:</span>
-            <SelectInput
-              value={project.assignedTo || ''}
-              onChange={(e) => handleAssignCoordinator(e.target.value)}
+          {!isMeasurementUser && (
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(portalUrl);
+                setCopiedLink(true);
+                setTimeout(() => setCopiedLink(false), 2000);
+                setShowLinkModal(true);
+              }}
+              className={`flex items-center gap-2 px-3 py-1.5 text-sm border rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                copiedLink
+                  ? 'bg-green-50 text-green-700 border-green-200'
+                  : 'bg-card border-border text-muted hover:text-foreground'
+              }`}
             >
-              <option value="">Unassigned</option>
-              {staffUsers.map((u) => (
-                <option key={u.id} value={u.name}>
-                  {u.name} ({u.role})
-                </option>
-              ))}
-            </SelectInput>
-          </div>
+              {copiedLink ? <Check className="w-4 h-4 shrink-0" /> : <LinkIcon className="w-4 h-4 shrink-0" />}
+              {copiedLink ? 'Copied Link' : 'Share Portal'}
+            </button>
+          )}
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted whitespace-nowrap">Stage:</span>
-            <SelectInput
-              value={project.status}
-              onChange={(e) => handleStatusChange(e.target.value as ProjectStatus)}
-            >
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </SelectInput>
-          </div>
+          {canManageProjectAdmin && (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-muted whitespace-nowrap">Measurer:</span>
+                <SelectInput
+                  value={project.measurementAssignee || ''}
+                  onChange={(e) => handleAssignMeasurer(e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {measurers.map((u) => (
+                    <option key={u.id} value={u.name}>
+                      {u.name}
+                    </option>
+                  ))}
+                </SelectInput>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-muted whitespace-nowrap">Lead:</span>
+                <SelectInput
+                  value={project.assignedTo || ''}
+                  onChange={(e) => handleAssignCoordinator(e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {staffUsers.map((u) => (
+                    <option key={u.id} value={u.name}>
+                      {u.name} ({u.role})
+                    </option>
+                  ))}
+                </SelectInput>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-muted whitespace-nowrap">Stage:</span>
+                <SelectInput
+                  value={project.status}
+                  onChange={(e) => handleStatusChange(e.target.value as ProjectStatus)}
+                >
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </SelectInput>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -527,18 +654,32 @@ export function ProjectDetails() {
           </div>
         </div>
 
-        <div className="bg-card p-5 rounded-2xl border border-border shadow-sm flex items-center gap-4">
-          <div className="w-11 h-11 rounded-full bg-accent/10 flex items-center justify-center shrink-0">
-            <IndianRupee className="w-5 h-5 text-accent" />
+        {!isMeasurementUser ? (
+          <div className="bg-card p-5 rounded-2xl border border-border shadow-sm flex items-center gap-4">
+            <div className="w-11 h-11 rounded-full bg-accent/10 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-5 h-5 text-accent" />
+            </div>
+            <div>
+              <p className="text-xs text-muted mb-0.5">Total Budget</p>
+              <p className="font-semibold text-foreground flex items-center">
+                <IndianRupee className="w-4 h-4 mr-0.5" />
+                {project.budget.toLocaleString('en-IN')}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-muted mb-0.5">Total Budget</p>
-            <p className="font-semibold text-foreground flex items-center">
-              <IndianRupee className="w-4 h-4 mr-0.5" />
-              {project.budget.toLocaleString('en-IN')}
-            </p>
+        ) : (
+          <div className="bg-card p-5 rounded-2xl border border-border shadow-sm flex items-center gap-4">
+            <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+              <Ruler className="w-5 h-5 text-blue-600" />
+            </div>
+            <div>
+              <p className="text-xs text-muted mb-0.5">Measurement Status</p>
+              <p className="font-semibold text-foreground text-sm">
+                {project.measurementStatus || 'PENDING'} ({project.measurementImages?.length || 0} photos)
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="bg-card p-5 rounded-2xl border border-border shadow-sm flex items-center gap-4">
           <div className="w-11 h-11 rounded-full bg-[#10b981]/10 flex items-center justify-center shrink-0">
@@ -577,7 +718,7 @@ export function ProjectDetails() {
           <UserCheck className="w-5 h-5 text-primary" />
           Team &amp; Assignment Overview
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
           {assignmentRows.map((row) => {
             const isAssigned = Boolean(row.assignee);
             return (
@@ -619,13 +760,15 @@ export function ProjectDetails() {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                Showroom Selections &amp; Estimator Reference
+                Showroom Selections &amp; Reference
               </span>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold cursor-pointer transition-colors">
-                <ImagePlus className="w-3.5 h-3.5" />
-                Add Material Photos
-                <input type="file" accept="image/*" multiple onChange={handleUploadMoreImages} className="hidden" />
-              </label>
+              {!isMeasurementUser && (
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold cursor-pointer transition-colors">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  Add Material Photos
+                  <input type="file" accept="image/*" multiple onChange={handleUploadMoreImages} className="hidden" />
+                </label>
+              )}
             </div>
             <MaterialSelectionsGallery
               images={project.selectionImages}
@@ -642,69 +785,216 @@ export function ProjectDetails() {
               )}
           </div>
 
-          {/* Room Measurements (WaWCRM style) */}
-          <div className="bg-card p-6 rounded-2xl border border-border shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold flex items-center gap-2 text-foreground">
-                <Ruler className="w-5 h-5 text-primary" />
-                Measurements &amp; Site Dimensions
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowMeasureForm((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary/20 rounded-lg text-xs font-semibold transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {showMeasureForm ? 'Close' : 'Add Measurement'}
-              </button>
+          {/* Site Measurements, Paper Photos & Notes */}
+          <div className="bg-card p-6 rounded-2xl border border-border shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold flex items-center gap-2 text-foreground">
+                  <Ruler className="w-5 h-5 text-primary" />
+                  Site Measurements &amp; Paper Photos
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  Status: <strong className="text-foreground">{project.measurementStatus || 'PENDING'}</strong>
+                  {project.measurementAssignee ? ` · Assigned: ${project.measurementAssignee}` : ' · Unassigned'}
+                </p>
+              </div>
+              {canEditMeasurements && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary/20 rounded-lg text-xs font-semibold cursor-pointer transition-colors">
+                    <Camera className="w-3.5 h-3.5" />
+                    {uploadingMeasurePhoto ? 'Uploading...' : 'Upload Paper Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleUploadMeasurementPhotos}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowMeasureForm((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary/70 text-foreground hover:bg-secondary rounded-lg text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {showMeasureForm ? 'Close Room Form' : 'Add Room'}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {showMeasureForm && (
+            {/* Uploaded Paper Measurement Photos */}
+            {project.measurementImages && project.measurementImages.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  Uploaded Measurement Paper Sheets ({project.measurementImages.length})
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {project.measurementImages.map((img, idx) => (
+                    <div
+                      key={img.id || idx}
+                      className="group relative rounded-xl border border-border overflow-hidden bg-background"
+                    >
+                      <div
+                        className="h-32 overflow-hidden cursor-pointer relative"
+                        onClick={() => setZoomMeasureImg(img)}
+                      >
+                        <img
+                          src={img.url}
+                          alt={img.caption || `Measurement paper ${idx + 1}`}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <div className="absolute top-2 left-2 w-6 h-6 rounded-full bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </div>
+                      </div>
+                      {canEditMeasurements && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMeasurementPhoto(img.id)}
+                          className="absolute top-2 right-2 p-1 rounded-full bg-black/60 text-white hover:bg-red-600 transition-colors"
+                          title="Delete photo"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                      <div className="p-2 text-xs">
+                        <p className="font-medium text-foreground truncate">
+                          {img.caption || `Paper Sheet #${idx + 1}`}
+                        </p>
+                        {img.uploadedBy && <p className="text-[11px] text-muted truncate">By {img.uploadedBy}</p>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Editable Measurement Notes, Site Address, Conditions & Date */}
+            {canEditMeasurements ? (
+              <div className="p-4 bg-background border border-border rounded-xl space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-muted mb-1">Measurement Date</label>
+                    <input
+                      type="date"
+                      value={measurementDateDraft}
+                      onChange={(e) => setMeasurementDateDraft(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-card border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-muted mb-1">Site Address</label>
+                    <input
+                      type="text"
+                      value={siteAddressDraft}
+                      onChange={(e) => setSiteAddressDraft(e.target.value)}
+                      placeholder="Confirm or enter customer site address..."
+                      className="w-full px-3 py-1.5 bg-card border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-muted mb-1">Measurement Notes</label>
+                    <textarea
+                      value={measurementNotesDraft}
+                      onChange={(e) => setMeasurementNotesDraft(e.target.value)}
+                      placeholder="Write measurement summary, sizes, rod/track notes..."
+                      className="w-full px-3 py-2 bg-card border border-border rounded-lg text-xs text-foreground h-20 resize-y focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-muted mb-1">Site Conditions / Obstructions</label>
+                    <textarea
+                      value={siteConditionsDraft}
+                      onChange={(e) => setSiteConditionsDraft(e.target.value)}
+                      placeholder="Ceiling strength, AC duct clearance, electrical points, lift access..."
+                      className="w-full px-3 py-2 bg-card border border-border rounded-lg text-xs text-foreground h-20 resize-y focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={savingMeasureNotes}
+                    onClick={() => handleSaveSiteMeasurementNotes(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-card border border-border text-foreground rounded-lg text-xs font-semibold hover:bg-secondary disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {savingMeasureNotes ? 'Saving...' : 'Save Notes'}
+                  </button>
+                  {project.measurementStatus !== 'COMPLETED' && (
+                    <button
+                      type="button"
+                      disabled={savingMeasureNotes}
+                      onClick={() => handleSaveSiteMeasurementNotes(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Mark Measurement Completed
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              (project.measurementNotes || project.siteConditions) && (
+                <div className="p-3.5 bg-background border border-border rounded-xl text-xs space-y-1">
+                  {project.measurementNotes && <p className="text-foreground">{project.measurementNotes}</p>}
+                  {project.siteConditions && <p className="text-muted">Site Conditions: {project.siteConditions}</p>}
+                </div>
+              )
+            )}
+
+            {showMeasureForm && canEditMeasurements && (
               <form
                 onSubmit={handleAddMeasurement}
                 className="p-4 bg-background border border-border rounded-xl space-y-3"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
                     required
                     type="text"
                     value={measureRoom}
                     onChange={(e) => setMeasureRoom(e.target.value)}
-                    placeholder="Room / Area (e.g. Master Bedroom Window)"
+                    placeholder="Room / Area (e.g. Master Bedroom)"
                     className="px-3 py-2 bg-card border border-border rounded-lg text-sm focus:outline-none focus:border-primary"
                   />
                   <input
-                    required
                     type="text"
-                    value={measureDetails}
-                    onChange={(e) => setMeasureDetails(e.target.value)}
-                    placeholder="Dimensions & notes (e.g. 96 x 84 in, eyelet track)"
+                    value={measureDimensions}
+                    onChange={(e) => setMeasureDimensions(e.target.value)}
+                    placeholder="Dimensions (e.g. 96 x 84 in)"
+                    className="px-3 py-2 bg-card border border-border rounded-lg text-sm focus:outline-none focus:border-primary"
+                  />
+                  <input
+                    type="text"
+                    value={measureMountType}
+                    onChange={(e) => setMeasureMountType(e.target.value)}
+                    placeholder="Mount / Hardware (e.g. Ceiling Track)"
                     className="px-3 py-2 bg-card border border-border rounded-lg text-sm focus:outline-none focus:border-primary"
                   />
                 </div>
-                <div className="flex justify-end">
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={measureDetails}
+                    onChange={(e) => setMeasureDetails(e.target.value)}
+                    placeholder="Notes (pleat style, clearance, quantity...)"
+                    className="flex-1 px-3 py-2 bg-card border border-border rounded-lg text-sm focus:outline-none focus:border-primary"
+                  />
                   <button
                     type="submit"
                     disabled={savingMeasure}
-                    className="px-4 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-semibold hover:bg-primary/90 disabled:opacity-50"
+                    className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-xs font-semibold hover:bg-primary/90 disabled:opacity-50"
                   >
-                    {savingMeasure ? 'Saving...' : 'Save Measurement'}
+                    {savingMeasure ? 'Saving...' : 'Save Room Entry'}
                   </button>
                 </div>
               </form>
             )}
 
-            {customer?.measurements || customer?.measurementDate ? (
-              <div className="p-3.5 bg-secondary/30 border border-border/60 rounded-xl text-sm space-y-1">
-                <div className="flex items-center justify-between text-xs text-muted">
-                  <span className="font-semibold text-foreground">Customer Profile Measurement Summary</span>
-                  {customer?.measurementDate && <span>Date: {customer.measurementDate}</span>}
-                </div>
-                {customer?.measurements && <p className="text-muted text-sm">{customer.measurements}</p>}
-              </div>
-            ) : null}
-
-            {project.measurements && project.measurements.length > 0 ? (
+            {project.measurements && project.measurements.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {project.measurements.map((m) => (
                   <div key={m.id} className="p-4 bg-background border border-border rounded-xl flex justify-between gap-3">
@@ -712,32 +1002,38 @@ export function ProjectDetails() {
                       <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700">
                         {m.room}
                       </span>
-                      <p className="text-sm text-foreground">{m.details}</p>
+                      {(m.dimensions || m.mountType) && (
+                        <p className="text-xs font-semibold text-foreground">
+                          {[m.dimensions, m.mountType].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                      {m.details && m.details !== m.dimensions && (
+                        <p className="text-xs text-muted">{m.details}</p>
+                      )}
                       <p className="text-[11px] text-muted">
                         By {m.recordedBy || 'Team'}
                         {m.createdAt ? ` · ${new Date(m.createdAt).toLocaleDateString('en-IN')}` : ''}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteMeasurement(m.id)}
-                      className="text-muted hover:text-destructive p-1 h-fit"
-                      title="Delete measurement"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canEditMeasurements && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMeasurement(m.id)}
+                        className="text-muted hover:text-destructive p-1 h-fit"
+                        title="Delete measurement"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
-            ) : (
-              !customer?.measurements && (
-                <p className="text-sm text-muted">No room measurements recorded yet.</p>
-              )
             )}
           </div>
 
-          {/* Complete Project Pipeline */}
-          <div className="bg-card p-6 rounded-2xl border border-border shadow-sm">
+          {/* Complete Project Pipeline — Hidden from Measurement Role */}
+          {!isMeasurementUser && (
+            <div className="bg-card p-6 rounded-2xl border border-border shadow-sm">
             <h2 className="text-xl font-semibold mb-6 flex items-center gap-2 text-foreground">
               <Activity className="w-5 h-5 text-primary" />
               Complete Project Pipeline
@@ -961,7 +1257,8 @@ export function ProjectDetails() {
                 )}
               </div>
             </div>
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Right Sidebar — Customer Details & Quick Actions */}
@@ -1015,7 +1312,7 @@ export function ProjectDetails() {
                 </div>
               )}
 
-              {customer && (
+              {customer && !isMeasurementUser && (
                 <button
                   type="button"
                   onClick={() => navigate(`/admin/customers/${customer.id}`)}
@@ -1033,30 +1330,55 @@ export function ProjectDetails() {
               Quick Actions
             </h2>
             <div className="space-y-2.5">
-              <button
-                onClick={() => navigate('/admin/quotations')}
-                className="w-full py-2.5 bg-primary/10 text-primary font-medium rounded-lg hover:bg-primary/20 transition-colors border border-primary/20 text-sm"
-              >
-                Create / View Quotation
-              </button>
-              <button
-                onClick={() => navigate('/admin/installations')}
-                className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
-              >
-                Manage Installations
-              </button>
-              <button
-                onClick={() => navigate('/admin/payments')}
-                className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
-              >
-                Record Payment
-              </button>
-              <button
-                onClick={() => navigate('/admin/calendar')}
-                className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
-              >
-                Log Site Visit
-              </button>
+              {isMeasurementUser ? (
+                <>
+                  <button
+                    onClick={() => navigate('/admin/measurements')}
+                    className="w-full py-2.5 bg-primary/10 text-primary font-medium rounded-lg hover:bg-primary/20 transition-colors border border-primary/20 text-sm"
+                  >
+                    Site Measurements Queue
+                  </button>
+                  <button
+                    onClick={() => navigate('/admin/calendar')}
+                    className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
+                  >
+                    View Schedule Calendar
+                  </button>
+                  <button
+                    onClick={() => navigate('/admin/leaves')}
+                    className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
+                  >
+                    My Leaves
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => navigate('/admin/quotations')}
+                    className="w-full py-2.5 bg-primary/10 text-primary font-medium rounded-lg hover:bg-primary/20 transition-colors border border-primary/20 text-sm"
+                  >
+                    Create / View Quotation
+                  </button>
+                  <button
+                    onClick={() => navigate('/admin/installations')}
+                    className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
+                  >
+                    Manage Installations
+                  </button>
+                  <button
+                    onClick={() => navigate('/admin/payments')}
+                    className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
+                  >
+                    Record Payment
+                  </button>
+                  <button
+                    onClick={() => navigate('/admin/calendar')}
+                    className="w-full py-2.5 bg-background text-foreground font-medium rounded-lg border border-border hover:bg-secondary transition-colors text-sm"
+                  >
+                    Log Site Visit
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1127,11 +1449,11 @@ export function ProjectDetails() {
         </form>
 
         {/* Vertical Timeline */}
-        {unifiedTimeline.length === 0 ? (
+        {visibleTimeline.length === 0 ? (
           <p className="text-sm text-muted text-center py-6">No timeline activity recorded yet.</p>
         ) : (
           <div className="relative pl-6 sm:pl-8 space-y-5 before:absolute before:left-3 sm:before:left-4 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
-            {unifiedTimeline.map((event) => {
+            {visibleTimeline.map((event) => {
               const { icon: Icon, cls } = getTimelineIconStyle(event.type);
               const dateObj = new Date(event.createdAt);
               const dateLabel = Number.isNaN(dateObj.getTime())
@@ -1208,6 +1530,35 @@ export function ProjectDetails() {
           </div>
         </div>
       </Modal>
+
+      {/* Measurement Paper Photo Lightbox */}
+      {zoomMeasureImg && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setZoomMeasureImg(null)}
+        >
+          <div
+            className="bg-card rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-border"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <span className="text-sm font-semibold text-foreground">
+                {zoomMeasureImg.caption || 'Measurement Paper Sheet'}
+              </span>
+              <button onClick={() => setZoomMeasureImg(null)} className="text-muted hover:text-foreground p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="bg-black flex items-center justify-center max-h-[75vh]">
+              <img
+                src={zoomMeasureImg.url}
+                alt={zoomMeasureImg.caption || 'Measurement paper'}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -22,6 +22,7 @@ export function Projects() {
   const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
 
   const currentUser = getStoredUser();
+  const isMeasurementUser = currentUser?.role === 'Measurement';
 
   // Form State
   const [projectName, setProjectName] = useState('');
@@ -44,6 +45,7 @@ export function Projects() {
   };
 
   const handleDragEnd = async (result: DropResult) => {
+    if (isMeasurementUser) return;
     if (!result.destination) return;
 
     const { source, destination, draggableId } = result;
@@ -127,10 +129,16 @@ export function Projects() {
       </div>
       
       <div className="flex justify-between items-center mt-3 pt-3 border-t border-border/70">
-        <span className="text-xs font-semibold text-foreground flex items-center">
-          <IndianRupee className="w-3 h-3 mr-0.5" />
-          {project.budget.toLocaleString()}
-        </span>
+        {!isMeasurementUser ? (
+          <span className="text-xs font-semibold text-foreground flex items-center">
+            <IndianRupee className="w-3 h-3 mr-0.5" />
+            {project.budget.toLocaleString()}
+          </span>
+        ) : (
+          <span className="text-[11px] font-medium text-muted">
+            {project.measurementImages?.length ? `${project.measurementImages.length} sheet photos` : 'Tap to measure'}
+          </span>
+        )}
         {project.materialCode && (
           <span className="text-[10px] font-mono text-muted">{project.materialCode}</span>
         )}
@@ -143,21 +151,25 @@ export function Projects() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <h1 className="text-3xl font-semibold text-primary">Projects Management</h1>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setIsEnquiryOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-card border border-primary/40 text-primary rounded-lg hover:bg-primary/5 transition-colors text-sm font-semibold shadow-sm"
-          >
-            <Sparkles className="w-4 h-4" />
-            Add Enquiry
-          </button>
+          {!isMeasurementUser && (
+            <>
+              <button
+                onClick={() => setIsEnquiryOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-card border border-primary/40 text-primary rounded-lg hover:bg-primary/5 transition-colors text-sm font-semibold shadow-sm"
+              >
+                <Sparkles className="w-4 h-4" />
+                Add Enquiry
+              </button>
 
-          <button 
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            New Project
-          </button>
+              <button 
+                onClick={() => setIsModalOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                New Project
+              </button>
+            </>
+          )}
           
           <div className="flex bg-card border border-border rounded-lg p-1">
             <button 
@@ -203,7 +215,7 @@ export function Projects() {
                       className={`flex-1 overflow-y-auto pr-1 min-h-0 space-y-3 rounded-xl transition-colors ${snapshot.isDraggingOver ? 'bg-primary/5 ring-1 ring-primary/20' : ''}`}
                     >
                       {projects.filter(p => p.status === status).map((project, index) => (
-                        <Draggable key={project.id} draggableId={project.id} index={index}>
+                        <Draggable key={project.id} draggableId={project.id} index={index} isDragDisabled={isMeasurementUser}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
@@ -234,13 +246,17 @@ export function Projects() {
                   <th className="p-4 font-semibold">Project Name</th>
                   <th className="p-4 font-semibold">Customer</th>
                   <th className="p-4 font-semibold">Category</th>
-                  <th className="p-4 font-semibold">Budget</th>
+                  {!isMeasurementUser && <th className="p-4 font-semibold">Budget</th>}
                   <th className="p-4 font-semibold">Status</th>
                 </tr>
               </thead>
               <tbody className="text-sm">
                 {projects.map(project => (
-                  <tr key={project.id} className="border-b border-border hover:bg-secondary/20 transition-colors">
+                  <tr
+                    key={project.id}
+                    onClick={() => navigate(`/admin/projects/${project.id}`)}
+                    className="border-b border-border hover:bg-secondary/20 transition-colors cursor-pointer"
+                  >
                     <td className="p-4">
                       <div className="font-medium text-foreground">{project.projectName}</div>
                     </td>
@@ -248,19 +264,27 @@ export function Projects() {
                       <div className="text-muted font-medium">{project.customerName}</div>
                     </td>
                     <td className="p-4 text-muted">{project.category}</td>
-                    <td className="p-4 text-foreground font-semibold flex items-center">
-                      <IndianRupee className="w-3.5 h-3.5 mr-0.5" />
-                      {project.budget.toLocaleString()}
-                    </td>
-                    <td className="p-4">
-                      <SelectInput 
-                        value={project.status}
-                        onChange={(e) => handleStatusChange(project.id, e.target.value as ProjectStatus)}
-                      >
+                    {!isMeasurementUser && (
+                      <td className="p-4 text-foreground font-semibold flex items-center">
+                        <IndianRupee className="w-3.5 h-3.5 mr-0.5" />
+                        {project.budget.toLocaleString()}
+                      </td>
+                    )}
+                    <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                      {isMeasurementUser ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary">
+                          {project.status}
+                        </span>
+                      ) : (
+                        <SelectInput 
+                          value={project.status}
+                          onChange={(e) => handleStatusChange(project.id, e.target.value as ProjectStatus)}
+                        >
                         {STATUSES.map(s => (
                           <option key={s} value={s}>{s}</option>
                         ))}
-                      </SelectInput>
+                        </SelectInput>
+                      )}
                     </td>
                   </tr>
                 ))}

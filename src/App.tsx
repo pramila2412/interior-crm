@@ -23,6 +23,7 @@ import { Reports } from './pages/Reports';
 import { Payments } from './pages/Payments';
 import { TrackProject } from './pages/TrackProject';
 import { Leaves } from './pages/Leaves';
+import { Measurements } from './pages/Measurements';
 import { getDefaultHomePath, getStoredUser } from './lib/auth';
 import type { Role } from './api/db';
 
@@ -45,6 +46,7 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
 
 function AdminHome() {
   const user = getStoredUser();
+  if (user?.role === 'Measurement') return <Navigate to="/admin/measurements" replace />;
   if (user?.role === 'Installation') return <Navigate to="/admin/installations" replace />;
   if (user?.role === 'HR') return <Navigate to="/admin/leaves" replace />;
   return <Dashboard />;
@@ -60,8 +62,9 @@ function App() {
         <Route path="/portal/:id" element={<TrackProject />} />
         <Route path="/admin" element={<RequireAuth><Layout /></RequireAuth>}>
           <Route index element={<AdminHome />} />
-          <Route path="projects" element={<RequireRole roles={['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff']}><Projects /></RequireRole>} />
-          <Route path="projects/:id" element={<RequireRole roles={['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff']}><ProjectDetails /></RequireRole>} />
+          <Route path="projects" element={<RequireRole roles={['Superadmin', 'Admin', 'Sales', 'Measurement', 'Manager', 'Staff']}><Projects /></RequireRole>} />
+          <Route path="projects/:id" element={<RequireRole roles={['Superadmin', 'Admin', 'Sales', 'Measurement', 'Manager', 'Staff']}><ProjectDetails /></RequireRole>} />
+          <Route path="measurements" element={<RequireRole roles={['Superadmin', 'Admin', 'Measurement']}><Measurements /></RequireRole>} />
           <Route path="tasks" element={<RequireRole roles={['Superadmin', 'Admin', 'Manager', 'Staff']}><Tasks /></RequireRole>} />
           <Route path="tasks/:id" element={<RequireRole roles={['Superadmin', 'Admin', 'Manager', 'Staff']}><TaskDetails /></RequireRole>} />
           <Route path="customers" element={<RequireRole roles={['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff']}><Customers /></RequireRole>} />
@@ -71,8 +74,8 @@ function App() {
           <Route path="production" element={<RequireRole roles={['Superadmin', 'Admin', 'Manager']}><Production /></RequireRole>} />
           <Route path="installations" element={<RequireRole roles={['Superadmin', 'Admin', 'Installation', 'Manager']}><Installations /></RequireRole>} />
           <Route path="payments" element={<RequireRole roles={['Superadmin', 'Admin', 'Manager']}><Payments /></RequireRole>} />
-          <Route path="calendar" element={<RequireRole roles={['Superadmin', 'Admin', 'HR', 'Sales', 'Installation', 'Manager']}><CalendarView /></RequireRole>} />
-          <Route path="leaves" element={<RequireRole roles={['Superadmin', 'Admin', 'HR', 'Sales', 'Installation']}><Leaves /></RequireRole>} />
+          <Route path="calendar" element={<RequireRole roles={['Superadmin', 'Admin', 'HR', 'Sales', 'Measurement', 'Installation', 'Manager']}><CalendarView /></RequireRole>} />
+          <Route path="leaves" element={<RequireRole roles={['Superadmin', 'Admin', 'HR', 'Sales', 'Measurement', 'Installation']}><Leaves /></RequireRole>} />
           <Route path="inventory" element={<RequireRole roles={['Superadmin', 'Admin', 'Sales', 'Manager']}><Inventory /></RequireRole>} />
           <Route path="users" element={<RequireRole roles={['Superadmin', 'HR']}><Users /></RequireRole>} />
           <Route path="services" element={<RequireRole roles={['Superadmin', 'Admin']}><ServicesManagement /></RequireRole>} />

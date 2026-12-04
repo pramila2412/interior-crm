@@ -5,7 +5,7 @@ import { UserPlus, Trash2, Store, ShieldAlert } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { getStoredUser } from '../lib/auth';
 
-const STAFF_ROLES: Role[] = ['Sales', 'Installation', 'HR', 'Admin'];
+const STAFF_ROLES: Role[] = ['Sales', 'Measurement', 'Installation', 'HR', 'Admin'];
 
 export function Users() {
   const currentUser = getStoredUser();
@@ -104,6 +104,8 @@ export function Users() {
         return 'bg-purple-50 text-purple-700 border-purple-200';
       case 'Sales':
         return 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'Measurement':
+        return 'bg-cyan-50 text-cyan-700 border-cyan-200';
       case 'Installation':
         return 'bg-amber-50 text-amber-700 border-amber-200';
       default:
@@ -213,7 +215,13 @@ export function Users() {
                     </option>
                     {STAFF_ROLES.map((r) => (
                       <option key={r} value={r}>
-                        {r === 'Installation' ? 'Installation Person' : r === 'Sales' ? 'Sales Person' : r}
+                        {r === 'Installation'
+                          ? 'Installation Person'
+                          : r === 'Sales'
+                          ? 'Sales Person'
+                          : r === 'Measurement'
+                          ? 'Measurement Team'
+                          : r}
                       </option>
                     ))}
                   </SelectInput>

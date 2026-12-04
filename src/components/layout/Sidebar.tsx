@@ -18,6 +18,7 @@ import {
   Menu,
   X,
   CalendarOff,
+  Ruler,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { getStoredUser, clearStoredUser } from '../../lib/auth';
@@ -32,7 +33,8 @@ interface NavItem {
 
 const ALL_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, roles: ['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff'] },
-  { label: 'Projects', path: '/admin/projects', icon: FolderKanban, roles: ['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff'] },
+  { label: 'Projects', path: '/admin/projects', icon: FolderKanban, roles: ['Superadmin', 'Admin', 'Sales', 'Measurement', 'Manager', 'Staff'] },
+  { label: 'Measurements', path: '/admin/measurements', icon: Ruler, roles: ['Superadmin', 'Admin', 'Measurement'] },
   { label: 'Tasks', path: '/admin/tasks', icon: CheckSquare, roles: ['Superadmin', 'Admin', 'Manager', 'Staff'] },
   { label: 'Customers', path: '/admin/customers', icon: Users, roles: ['Superadmin', 'Admin', 'Sales', 'Manager', 'Staff'] },
   { label: 'Quotations', path: '/admin/quotations', icon: FileText, roles: ['Superadmin', 'Admin', 'Sales', 'Manager'] },
@@ -42,8 +44,8 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { label: 'Payments', path: '/admin/payments', icon: CreditCard, roles: ['Superadmin', 'Admin', 'Manager'] },
   { label: 'Inventory', path: '/admin/inventory', icon: Package, roles: ['Superadmin', 'Admin', 'Sales', 'Manager'] },
   { label: 'Reports', path: '/admin/reports', icon: BarChart3, roles: ['Superadmin', 'Admin', 'Manager'] },
-  { label: 'Project Calendar', path: '/admin/calendar', icon: Calendar, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation', 'Manager'] },
-  { label: 'Leave Management', path: '/admin/leaves', icon: CalendarOff, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation'] },
+  { label: 'Project Calendar', path: '/admin/calendar', icon: Calendar, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Measurement', 'Installation', 'Manager'] },
+  { label: 'Leave Management', path: '/admin/leaves', icon: CalendarOff, roles: ['Superadmin', 'Admin', 'HR', 'Sales', 'Measurement', 'Installation'] },
   { label: 'Manage Web Services', path: '/admin/services', icon: Settings2, roles: ['Superadmin', 'Admin'] },
   { label: 'Staff Management', path: '/admin/users', icon: UserSquare2, roles: ['Superadmin', 'HR'] },
 ];
@@ -63,14 +65,17 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
     if (role === 'Installation' && item.path === '/admin/installations') {
       return { ...item, label: 'My Installations' };
     }
-    if ((role === 'Installation' || role === 'Sales') && item.path === '/admin/leaves') {
+    if (role === 'Measurement' && item.path === '/admin/measurements') {
+      return { ...item, label: 'Site Measurements' };
+    }
+    if ((role === 'Installation' || role === 'Sales' || role === 'Measurement') && item.path === '/admin/leaves') {
       return { ...item, label: 'My Leaves' };
     }
     return item;
   });
 
   const shopSubLabel =
-    role === 'Superadmin' || role === 'HR' || role === 'Installation'
+    role === 'Superadmin' || role === 'HR' || role === 'Installation' || (role === 'Measurement' && user?.shop === 'Both')
       ? 'Weaves & CFC'
       : `${user?.shop || 'Weaves'} Shop`;
 

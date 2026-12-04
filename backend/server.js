@@ -68,7 +68,7 @@ app.post('/api/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const allowedRoles = ['Superadmin', 'Admin', 'HR', 'Sales', 'Installation', 'Manager', 'Staff'];
+    const allowedRoles = ['Superadmin', 'Admin', 'HR', 'Sales', 'Measurement', 'Installation', 'Manager', 'Staff'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ error: 'Access denied.' });
     }
@@ -387,6 +387,62 @@ const createRoutes = (Model, path) => {
             actorName: 'Superadmin'
           });
         }
+        if (patchBody.measurementAssignee !== undefined && oldDoc.measurementAssignee !== updated.measurementAssignee) {
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'ASSIGNMENT',
+            title: 'Measurement Team Assigned',
+            content: updated.measurementAssignee
+              ? `Measurement assigned to ${updated.measurementAssignee}.`
+              : 'Measurement assignee cleared.',
+            actorName: 'Admin'
+          });
+        }
+        if (patchBody.customerAddress !== undefined && oldDoc.customerAddress !== updated.customerAddress && updated.customerName) {
+          await Customer.findOneAndUpdate(
+            { name: updated.customerName },
+            { address: updated.customerAddress }
+          );
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'MEASUREMENT',
+            title: 'Site Address Updated',
+            content: `Address updated to: ${updated.customerAddress}`,
+            actorName: updated.measurementAssignee || 'Measurement Team'
+          });
+        }
+        if (Array.isArray(patchBody.measurementImages) && patchBody.measurementImages.length > (oldDoc.measurementImages?.length || 0)) {
+          const addedCount = patchBody.measurementImages.length - (oldDoc.measurementImages?.length || 0);
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'MEASUREMENT',
+            title: 'Measurement Sheet Photo Uploaded',
+            content: `Uploaded ${addedCount} measurement sheet photo(s).`,
+            actorName: updated.measurementAssignee || 'Measurement Team'
+          });
+        }
+        if (patchBody.measurementNotes !== undefined && patchBody.measurementNotes !== oldDoc.measurementNotes) {
+          if (updated.customerName) {
+            await Customer.findOneAndUpdate(
+              { name: updated.customerName },
+              {
+                measurements: updated.measurementNotes,
+                measurementDate: updated.measurementDate || new Date().toISOString().split('T')[0]
+              }
+            );
+          }
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'MEASUREMENT',
+            title: 'Site Measurement Notes Updated',
+            content: updated.measurementNotes || 'Measurement notes updated.',
+            actorName: updated.measurementAssignee || 'Measurement Team'
+          });
+        }
+        if (patchBody.measurementStatus === 'COMPLETED' && oldDoc.measurementStatus !== 'COMPLETED') {
+          await pushProjectTimeline(updated._id.toString(), {
+            type: 'MEASUREMENT',
+            title: 'Site Measurement Completed',
+            content: `Site measurements completed${updated.measurementAssignee ? ` by ${updated.measurementAssignee}` : ''} and ready for Estimation.`,
+            actorName: updated.measurementAssignee || 'Measurement Team'
+          });
+        }
       }
 
       if (path === '/api/customers') {
@@ -697,9 +753,9 @@ app.post('/api/projects/:id/logs', async (req, res) => {
 
 app.post('/api/projects/:id/measurements', async (req, res) => {
   try {
-    const { room, details, recordedBy = 'Team' } = req.body;
-    if (!room || !details) {
-      return res.status(400).json({ error: 'Room and measurement details are required.' });
+    const { room, dimensions = '', mountType = '', quantity = '', details, recordedBy = 'Measurement Team' } = req.body;
+    if (!room || (!details && !dimensions)) {
+      return res.status(400).json({ error: 'Room and measurement dimensions or details are required.' });
     }
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ error: 'Project not found' });
@@ -707,22 +763,38 @@ app.post('/api/projects/:id/measurements', async (req, res) => {
     const measurement = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       room: room.trim(),
-      details: details.trim(),
+      dimensions: dimensions.trim(),
+      mountType: mountType.trim(),
+      quantity: quantity.toString().trim(),
+      details: (details || dimensions).trim(),
       recordedBy,
       createdAt: new Date()
     };
+
+    const summaryParts = [
+      dimensions ? `Size: ${dimensions}` : null,
+      mountType ? `Spec: ${mountType}` : null,
+      quantity ? `Qty: ${quantity}` : null,
+      details && details !== dimensions ? details : null
+    ].filter(Boolean);
 
     const timelineEntry = {
       id: `${Date.now()}-meas`,
       type: 'MEASUREMENT',
       title: `Measurement Taken: ${room.trim()}`,
-      content: details.trim(),
+      content: summaryParts.join(' · ') || measurement.details,
       actorName: recordedBy,
       createdAt: new Date()
     };
 
     project.measurements = [...(project.measurements || []), measurement];
     project.timelineLogs = [...(project.timelineLogs || []), timelineEntry];
+    if (!project.measurementDate) {
+      project.measurementDate = new Date().toISOString().split('T')[0];
+    }
+    if (project.measurementStatus === 'PENDING') {
+      project.measurementStatus = 'IN_PROGRESS';
+    }
     await project.save();
 
     res.status(201).json(measurement);

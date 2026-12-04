@@ -50,6 +50,9 @@ export function getActiveShopScope(user?: AuthUser | null): ShopName | 'All' {
   if (current.role === 'Admin' || current.role === 'Sales') {
     return current.shop === 'CFC' ? 'CFC' : 'Weaves';
   }
+  if (current.role === 'Measurement' && (current.shop === 'Weaves' || current.shop === 'CFC')) {
+    return current.shop;
+  }
   if (current.role === 'Superadmin') {
     const saved = localStorage.getItem(SUPERADMIN_SHOP_FILTER_KEY);
     if (saved === 'Weaves' || saved === 'CFC') return saved;
@@ -77,6 +80,8 @@ export function filterByShopScope<T extends { shop?: string }>(
 
 export function getDefaultHomePath(role?: Role): string {
   switch (role) {
+    case 'Measurement':
+      return '/admin/measurements';
     case 'Installation':
       return '/admin/installations';
     case 'HR':

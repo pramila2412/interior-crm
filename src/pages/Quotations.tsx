@@ -313,14 +313,38 @@ export function Quotations() {
             {(() => {
               const selectedProj = projects.find(p => p.id === selectedProjectId);
               if (!selectedProj) return null;
+              const paperImages = (selectedProj.measurementImages || []).map((m) => ({
+                id: m.id,
+                url: m.url,
+                code: m.uploadedBy || 'Measurement',
+                description: m.caption || 'Measurement paper sheet',
+              }));
               return (
-                <MaterialSelectionsGallery
-                  compact
-                  title="Sales Material Selections"
-                  images={selectedProj.selectionImages}
-                  materialCode={selectedProj.materialCode}
-                  selectionNotes={selectedProj.selectionNotes}
-                />
+                <div className="space-y-4">
+                  <MaterialSelectionsGallery
+                    compact
+                    title="Sales Material Selections"
+                    images={selectedProj.selectionImages}
+                    materialCode={selectedProj.materialCode}
+                    selectionNotes={selectedProj.selectionNotes}
+                  />
+                  <MaterialSelectionsGallery
+                    compact
+                    title="Measurement Sheets & Notes"
+                    images={paperImages}
+                    selectionNotes={[
+                      selectedProj.measurementNotes,
+                      selectedProj.siteConditions ? `Site Conditions: ${selectedProj.siteConditions}` : null,
+                      selectedProj.measurements?.length
+                        ? selectedProj.measurements
+                            .map((m) => `${m.room}: ${[m.dimensions, m.mountType, m.details].filter(Boolean).join(' · ')}`)
+                            .join('\n')
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join('\n\n')}
+                  />
+                </div>
               );
             })()}
           </div>

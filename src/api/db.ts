@@ -1,4 +1,4 @@
-export type Role = 'Superadmin' | 'Admin' | 'HR' | 'Sales' | 'Installation' | 'Manager' | 'Staff';
+export type Role = 'Superadmin' | 'Admin' | 'HR' | 'Sales' | 'Measurement' | 'Installation' | 'Manager' | 'Staff';
 export type ShopName = 'Weaves' | 'CFC';
 export type UserShop = ShopName | 'Both';
 
@@ -67,8 +67,19 @@ export type ProjectStatus = 'Enquiry' | 'Measurement' | 'Estimate' | 'Production
 export type ProjectMeasurement = {
   id: string;
   room: string;
+  dimensions?: string;
+  mountType?: string;
+  quantity?: string;
   details: string;
   recordedBy?: string;
+  createdAt?: string;
+};
+
+export type MeasurementImage = {
+  id: string;
+  url: string;
+  caption?: string;
+  uploadedBy?: string;
   createdAt?: string;
 };
 
@@ -103,6 +114,11 @@ export type Project = {
   shop?: ShopName;
   salesPersonName?: string;
   assignedTo?: string;
+  measurementAssignee?: string;
+  measurementDate?: string;
+  measurementStatus?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+  measurementNotes?: string;
+  siteConditions?: string;
   category: string;
   status: ProjectStatus;
   startDate: string;
@@ -113,6 +129,7 @@ export type Project = {
   selectionNotes?: string;
   selectionImages?: SelectionImage[];
   measurements?: ProjectMeasurement[];
+  measurementImages?: MeasurementImage[];
   timelineLogs?: ProjectTimelineLog[];
   createdAt?: string;
   updatedAt?: string;

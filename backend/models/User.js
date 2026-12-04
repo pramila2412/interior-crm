@@ -4,7 +4,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true },
-  role: { type: String, required: true }, // 'Superadmin' | 'Admin' | 'HR' | 'Sales' | 'Installation'
+  role: { type: String, required: true }, // 'Superadmin' | 'Admin' | 'HR' | 'Sales' | 'Measurement' | 'Installation'
   shop: { type: String, required: true }, // 'Weaves' | 'CFC' | 'Both'
   phone: String
 }, { timestamps: true });

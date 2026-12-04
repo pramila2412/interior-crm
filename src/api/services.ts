@@ -171,7 +171,14 @@ export const addProjectLog = async (
 
 export const addProjectMeasurement = async (
   projectId: string,
-  payload: { room: string; details: string; recordedBy?: string }
+  payload: {
+    room: string;
+    dimensions?: string;
+    mountType?: string;
+    quantity?: string;
+    details: string;
+    recordedBy?: string;
+  }
 ): Promise<ProjectMeasurement> => {
   return fetchAPI(`/projects/${projectId}/measurements`, {
     method: 'POST',

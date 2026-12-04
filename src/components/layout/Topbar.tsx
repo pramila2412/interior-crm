@@ -37,7 +37,9 @@ export function Topbar({ onMobileToggle, onShopFilterChange }: TopbarProps) {
   useEffect(() => {
     if (user.role === 'Installation' || user.role === 'HR') return;
     getProjects().then(setProjects).catch(() => {});
-    getCustomers().then(setCustomers).catch(() => {});
+    if (user.role !== 'Measurement') {
+      getCustomers().then(setCustomers).catch(() => {});
+    }
   }, [shopScope]);
 
   useEffect(() => {
@@ -142,7 +144,7 @@ export function Topbar({ onMobileToggle, onShopFilterChange }: TopbarProps) {
                     </div>
                   )}
 
-                  {filteredCustomers.length > 0 && (
+                  {filteredCustomers.length > 0 && user.role !== 'Measurement' && (
                     <div>
                       <div className="text-[11px] font-semibold text-muted uppercase px-2 mb-1 tracking-wider">
                         Customers
@@ -210,7 +212,7 @@ export function Topbar({ onMobileToggle, onShopFilterChange }: TopbarProps) {
           <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 text-xs font-semibold">
             <Store className="w-3.5 h-3.5" />
             <span>
-              {user.role === 'Installation' || user.role === 'HR'
+              {user.role === 'Installation' || user.role === 'HR' || (user.role === 'Measurement' && user.shop === 'Both')
                 ? 'Weaves & CFC'
                 : `${user.shop || 'Weaves'} Shop`}
             </span>
