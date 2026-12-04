@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
-import { getProjects, updateProjectStatus, addProject, getPublicServices, getCustomers } from '../api/services';
-import { type Project, type ProjectStatus, type PublicService, type Customer } from '../api/db';
-import { LayoutList, KanbanSquare, Plus, X, IndianRupee, Image as ImageIcon, Store, Sparkles } from 'lucide-react';
+import { getProjects, updateProjectStatus, addProject, getPublicServices, getCustomers, getInstallations } from '../api/services';
+import { type Project, type ProjectStatus, type PublicService, type Customer, type Installation } from '../api/db';
+import { LayoutList, KanbanSquare, Plus, X, IndianRupee, Image as ImageIcon, Store, Sparkles, AlertTriangle, Truck } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { WalkInEnquiryModal } from '../components/WalkInEnquiryModal';
 import { getDefaultShopForCreation, getStoredUser } from '../lib/auth';
@@ -16,6 +16,7 @@ export function Projects() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [services, setServices] = useState<PublicService[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [installations, setInstallations] = useState<Installation[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -37,11 +38,28 @@ export function Projects() {
 
   const loadProjects = async () => {
     setLoading(true);
-    const [data, servicesData, customersData] = await Promise.all([getProjects(), getPublicServices(), getCustomers()]);
+    const [data, servicesData, customersData, installData] = await Promise.all([
+      getProjects(),
+      getPublicServices(),
+      getCustomers(),
+      isMeasurementUser ? Promise.resolve([] as Installation[]) : getInstallations().catch(() => [] as Installation[]),
+    ]);
     setProjects(data);
     setServices(servicesData);
     setCustomers(customersData);
+    setInstallations(installData);
     setLoading(false);
+  };
+
+  const getPrimaryInstallation = (projectId: string): Installation | undefined => {
+    const list = installations.filter((i) => i.projectId === projectId);
+    if (list.length === 0) return undefined;
+    return (
+      list.find((i) => i.status === 'PENDING') ||
+      list.find((i) => i.status === 'IN_PROGRESS') ||
+      list.find((i) => i.status === 'SCHEDULED') ||
+      list[0]
+    );
   };
 
   const handleDragEnd = async (result: DropResult) => {
@@ -126,6 +144,32 @@ export function Projects() {
             {project.selectionImages.length}
           </span>
         )}
+        {(() => {
+          const inst = getPrimaryInstallation(project.id);
+          if (!inst) return null;
+          const totalSteps = inst.checklist?.length || 0;
+          const doneSteps = inst.checklist?.filter((s) => s.status === 'COMPLETED').length || 0;
+          if (inst.status === 'PENDING') {
+            return (
+              <span
+                title={inst.pendingNotes ? `Pending: ${inst.pendingNotes}` : 'Installation marked pending'}
+                className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded-md text-[10px] font-bold"
+              >
+                <AlertTriangle className="w-3 h-3" />
+                Install Pending{totalSteps > 0 ? ` (${doneSteps}/${totalSteps})` : ''}
+              </span>
+            );
+          }
+          if (totalSteps > 0 && inst.status !== 'COMPLETED') {
+            return (
+              <span className="inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded-md text-[10px] font-semibold">
+                <Truck className="w-3 h-3" />
+                {doneSteps}/{totalSteps} steps
+              </span>
+            );
+          }
+          return null;
+        })()}
       </div>
       
       <div className="flex justify-between items-center mt-3 pt-3 border-t border-border/70">
@@ -259,6 +303,16 @@ export function Projects() {
                   >
                     <td className="p-4">
                       <div className="font-medium text-foreground">{project.projectName}</div>
+                      {(() => {
+                        const inst = getPrimaryInstallation(project.id);
+                        if (!inst || inst.status !== 'PENDING') return null;
+                        return (
+                          <span className="mt-1 inline-flex items-center gap-1 bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                            <AlertTriangle className="w-3 h-3" />
+                            Install Pending{inst.pendingNotes ? `: ${inst.pendingNotes}` : ''}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="p-4">
                       <div className="text-muted font-medium">{project.customerName}</div>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCustomers, getUsers } from '../api/services';
-import { type Customer, type User } from '../api/db';
-import { Users, ClipboardList, Ruler, Hammer, Truck, FileText, FolderKanban, Sparkles } from 'lucide-react';
+import { getCustomers, getUsers, getInstallations } from '../api/services';
+import { type Customer, type User, type Installation } from '../api/db';
+import { Users, ClipboardList, Ruler, Hammer, Truck, FileText, FolderKanban, Sparkles, AlertTriangle, CheckCircle2, Camera, ExternalLink } from 'lucide-react';
 import { WalkInEnquiryModal } from '../components/WalkInEnquiryModal';
 import { getActiveShopScope, getStoredUser } from '../lib/auth';
 
@@ -10,6 +10,7 @@ export function Dashboard() {
   const navigate = useNavigate();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [installations, setInstallations] = useState<Installation[]>([]);
   const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
 
   const user = getStoredUser();
@@ -18,6 +19,7 @@ export function Dashboard() {
   const loadData = () => {
     getCustomers().then(setCustomers);
     getUsers().then(setUsers);
+    getInstallations().then(setInstallations).catch(() => setInstallations([]));
   };
 
   useEffect(() => {
@@ -99,6 +101,122 @@ export function Dashboard() {
           </div>
         ))}
       </div>
+
+      {/* Live Installation Alerts & Site Progress */}
+      {(() => {
+        const pendingInstalls = installations.filter((i) => i.status === 'PENDING');
+        const activeInstalls = [
+          ...pendingInstalls,
+          ...installations.filter((i) => i.status === 'IN_PROGRESS' || i.status === 'SCHEDULED'),
+        ].slice(0, 6);
+
+        if (installations.length === 0) return null;
+
+        return (
+          <div className={`bg-card rounded-xl border shadow-soft overflow-hidden ${pendingInstalls.length > 0 ? 'border-amber-300' : 'border-border'}`}>
+            <div className={`px-6 py-4 border-b flex flex-wrap justify-between items-center gap-3 ${pendingInstalls.length > 0 ? 'bg-amber-50/70 border-amber-200' : 'border-border'}`}>
+              <div className="flex items-center gap-2.5">
+                {pendingInstalls.length > 0 ? (
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                ) : (
+                  <Truck className="w-5 h-5 text-primary shrink-0" />
+                )}
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    Installation Site Status {pendingInstalls.length > 0 ? `(${pendingInstalls.length} Pending)` : ''}
+                  </h2>
+                  <p className="text-xs text-muted">
+                    Live installer updates, pending issues, step completion, and uploaded site photos
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => navigate('/admin/installations')}
+                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+              >
+                Manage All Installations
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="divide-y divide-border">
+              {activeInstalls.length === 0 ? (
+                <div className="p-5 text-sm text-muted flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  All scheduled installations are currently completed.
+                </div>
+              ) : (
+                activeInstalls.map((inst) => {
+                  const steps = [...(inst.checklist || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+                  const doneCount = steps.filter((s) => s.status === 'COMPLETED').length;
+                  const nextPendingStep = steps.find((s) => s.status !== 'COMPLETED');
+                  const totalPhotos =
+                    (inst.siteImages?.length || 0) +
+                    steps.reduce((sum, s) => sum + (s.photos?.length || 0), 0);
+
+                  return (
+                    <div
+                      key={inst.id}
+                      onClick={() => navigate(inst.projectId ? `/admin/projects/${inst.projectId}` : '/admin/installations')}
+                      className="px-6 py-3.5 hover:bg-black/5 transition-colors cursor-pointer flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-sm text-foreground">{inst.projectName}</span>
+                          <span className="text-xs text-muted">({inst.customerName})</span>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-border bg-secondary/50 text-foreground">
+                            {inst.shop || 'Weaves'}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              inst.status === 'PENDING'
+                                ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                                : inst.status === 'IN_PROGRESS'
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-purple-100 text-purple-700'
+                            }`}
+                          >
+                            {inst.status.replace('_', ' ')}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                          <span>Installer: <strong className="text-foreground">{inst.assigneeName || 'Unassigned'}</strong></span>
+                          {steps.length > 0 && (
+                            <span className="font-medium text-foreground">
+                              Steps: {doneCount}/{steps.length} done
+                              {nextPendingStep ? ` (Next #${nextPendingStep.order}: ${nextPendingStep.title})` : ''}
+                            </span>
+                          )}
+                          {totalPhotos > 0 && (
+                            <span className="inline-flex items-center gap-1 text-primary font-medium">
+                              <Camera className="w-3.5 h-3.5" />
+                              {totalPhotos} photo{totalPhotos > 1 ? 's' : ''}
+                            </span>
+                          )}
+                        </div>
+                        {inst.status === 'PENDING' && inst.pendingNotes && (
+                          <p className="text-xs text-amber-800 font-medium bg-amber-50 border border-amber-200 rounded px-2 py-1 inline-block">
+                            Pending reason: {inst.pendingNotes}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate('/admin/installations');
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-secondary text-foreground shrink-0"
+                      >
+                        Inspect Work
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Recent Customers Card */}
       <div className="bg-card rounded-xl border border-border shadow-soft overflow-hidden">

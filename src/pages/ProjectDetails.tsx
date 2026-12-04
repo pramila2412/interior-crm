@@ -16,6 +16,7 @@ import type {
   Order,
   ProductionJob,
   Installation,
+  InstallationPhoto,
   Payment,
   Task,
   Customer,
@@ -58,6 +59,7 @@ import {
   Save,
   X,
   ZoomIn,
+  AlertTriangle,
 } from 'lucide-react';
 import { SelectInput } from '../components/ui/SelectInput';
 import { Modal } from '../components/ui/Modal';
@@ -89,6 +91,7 @@ export function ProjectDetails() {
   const [loading, setLoading] = useState(true);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [zoomInstallPhoto, setZoomInstallPhoto] = useState<InstallationPhoto | null>(null);
 
   // Room measurement composer + site measurement sheet / notes state
   const [showMeasureForm, setShowMeasureForm] = useState(false);
@@ -1170,47 +1173,174 @@ export function ProjectDetails() {
 
               {/* 4. Installations */}
               <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
-                <h3 className="font-semibold mb-3 text-xs uppercase tracking-wider text-muted flex items-center gap-2">
-                  <Truck className="w-3.5 h-3.5 text-primary" />
-                  4. Installation ({installations.length})
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="font-semibold text-xs uppercase tracking-wider text-muted flex items-center gap-2">
+                    <Truck className="w-3.5 h-3.5 text-primary" />
+                    4. Installation ({installations.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/installations')}
+                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                  >
+                    Manage / Configure Work Plan
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                </div>
                 {installations.length === 0 ? (
                   <p className="text-sm text-muted">No installation scheduled yet.</p>
                 ) : (
-                  <div className="space-y-2">
-                    {installations.map((i) => (
-                      <div
-                        key={i.id}
-                        className="flex flex-wrap justify-between items-center gap-2 bg-background p-3 rounded-lg border border-border shadow-sm"
-                      >
-                        <div>
-                          <span className="font-medium text-sm text-foreground">
-                            Date: {(i.scheduledDate || '').split('T')[0]}
-                            {i.timeSlot ? ` (${i.timeSlot})` : ''}
-                          </span>
-                          <span className="text-xs text-muted ml-2">
-                            Team:{' '}
-                            <strong className={i.assigneeName ? 'text-foreground' : 'text-amber-700'}>
-                              {i.assigneeName || 'Unassigned'}
-                            </strong>
-                          </span>
-                          {i.status === 'PENDING' && i.pendingNotes && (
-                            <p className="text-xs text-amber-700 mt-0.5">Pending: {i.pendingNotes}</p>
+                  <div className="space-y-3">
+                    {installations.map((i) => {
+                      const steps = [...(i.checklist || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+                      const doneCount = steps.filter((s) => s.status === 'COMPLETED').length;
+                      const siteImgs = i.siteImages || [];
+
+                      return (
+                        <div
+                          key={i.id}
+                          className="bg-background p-3.5 rounded-lg border border-border shadow-sm space-y-3"
+                        >
+                          <div className="flex flex-wrap justify-between items-center gap-2">
+                            <div>
+                              <span className="font-medium text-sm text-foreground">
+                                Date: {(i.scheduledDate || '').split('T')[0]}
+                                {i.timeSlot ? ` (${i.timeSlot})` : ''}
+                              </span>
+                              <span className="text-xs text-muted ml-2">
+                                Team:{' '}
+                                <strong className={i.assigneeName ? 'text-foreground' : 'text-amber-700'}>
+                                  {i.assigneeName || 'Unassigned'}
+                                </strong>
+                              </span>
+                              {steps.length > 0 && (
+                                <span className="text-xs text-muted ml-2">
+                                  Progress: <strong className="text-foreground">{doneCount}/{steps.length}</strong> steps done
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                i.status === 'COMPLETED'
+                                  ? 'bg-[#10b981]/10 text-[#10b981]'
+                                  : i.status === 'PENDING'
+                                  ? 'bg-amber-500/15 text-amber-800 border border-amber-300'
+                                  : i.status === 'IN_PROGRESS'
+                                  ? 'bg-blue-500/10 text-blue-700'
+                                  : 'bg-purple-500/10 text-purple-600'
+                              }`}
+                            >
+                              {i.status.replace('_', ' ')}
+                            </span>
+                          </div>
+
+                          {i.status === 'PENDING' && (
+                            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <div>
+                                <span className="font-semibold">Marked Pending by Installer:</span>{' '}
+                                {i.pendingNotes || 'No blocker note provided.'}
+                              </div>
+                            </div>
+                          )}
+
+                          {steps.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                                Priority Installation Checklist
+                              </div>
+                              {steps.map((step) => (
+                                <div
+                                  key={step.id}
+                                  className={`p-2.5 rounded-lg border text-xs ${
+                                    step.status === 'COMPLETED'
+                                      ? 'bg-emerald-50/50 border-emerald-200'
+                                      : 'bg-secondary/20 border-border'
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-5 h-5 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-[10px]">
+                                        {step.order}
+                                      </span>
+                                      <span className="font-semibold text-foreground">{step.title}</span>
+                                    </div>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        step.status === 'COMPLETED'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-amber-100 text-amber-800'
+                                      }`}
+                                    >
+                                      {step.status}
+                                    </span>
+                                  </div>
+                                  {step.instructions && (
+                                    <p className="text-muted mt-1 ml-7">{step.instructions}</p>
+                                  )}
+                                  {step.installerNotes && (
+                                    <p className="text-foreground mt-1 ml-7 bg-background/80 px-2 py-1 rounded border border-border/60">
+                                      <span className="text-muted font-medium">Installer note:</span> {step.installerNotes}
+                                    </p>
+                                  )}
+                                  {step.photos && step.photos.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 mt-2 ml-7">
+                                      {step.photos.map((photo) => (
+                                        <button
+                                          key={photo.id}
+                                          type="button"
+                                          onClick={() => setZoomInstallPhoto(photo)}
+                                          className="relative group rounded-md overflow-hidden border border-border w-14 h-14 bg-black/5"
+                                          title={photo.caption || 'View installation photo'}
+                                        >
+                                          <img
+                                            src={photo.url}
+                                            alt={photo.caption || 'Step photo'}
+                                            className="w-full h-full object-cover"
+                                          />
+                                          <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                            <ZoomIn className="w-4 h-4 text-white" />
+                                          </span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {siteImgs.length > 0 && (
+                            <div>
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-1.5 flex items-center gap-1">
+                                <Camera className="w-3 h-3" />
+                                Overall Site Photos ({siteImgs.length})
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {siteImgs.map((photo) => (
+                                  <button
+                                    key={photo.id}
+                                    type="button"
+                                    onClick={() => setZoomInstallPhoto(photo)}
+                                    className="relative group rounded-lg overflow-hidden border border-border w-16 h-16 bg-black/5"
+                                    title={photo.caption || `${photo.kind || 'SITE'} photo`}
+                                  >
+                                    <img
+                                      src={photo.url}
+                                      alt={photo.caption || 'Site photo'}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] px-1 py-0.5 truncate">
+                                      {photo.kind || 'SITE'}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           )}
                         </div>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                            i.status === 'COMPLETED'
-                              ? 'bg-[#10b981]/10 text-[#10b981]'
-                              : i.status === 'PENDING'
-                              ? 'bg-amber-500/10 text-amber-700'
-                              : 'bg-purple-500/10 text-purple-600'
-                          }`}
-                        >
-                          {i.status}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1553,6 +1683,43 @@ export function ProjectDetails() {
               <img
                 src={zoomMeasureImg.url}
                 alt={zoomMeasureImg.caption || 'Measurement paper'}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Installation Photo Lightbox */}
+      {zoomInstallPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setZoomInstallPhoto(null)}
+        >
+          <div
+            className="bg-card rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-border"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-foreground block truncate">
+                  {zoomInstallPhoto.caption || 'Installation Photo'}
+                </span>
+                {(zoomInstallPhoto.uploadedBy || zoomInstallPhoto.kind) && (
+                  <span className="text-xs text-muted">
+                    {zoomInstallPhoto.kind ? `${zoomInstallPhoto.kind} ` : ''}
+                    {zoomInstallPhoto.uploadedBy ? `by ${zoomInstallPhoto.uploadedBy}` : ''}
+                  </span>
+                )}
+              </div>
+              <button onClick={() => setZoomInstallPhoto(null)} className="text-muted hover:text-foreground p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="bg-black flex items-center justify-center max-h-[75vh]">
+              <img
+                src={zoomInstallPhoto.url}
+                alt={zoomInstallPhoto.caption || 'Installation site photo'}
                 className="max-h-[75vh] w-auto object-contain"
               />
             </div>

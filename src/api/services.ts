@@ -322,6 +322,17 @@ export const getInstallations = async (opts?: { skipShopFilter?: boolean }): Pro
   if (opts?.skipShopFilter || currentUser?.role === 'Installation') {
     return data;
   }
+  // Ensure every installation resolves shop from its linked project if shop wasn't explicitly set
+  const needsProjectLookup = data.some((i) => !i.shop && i.projectId);
+  if (needsProjectLookup) {
+    const allProjects: Project[] = await fetchAPI('/projects').catch(() => []);
+    const projShopMap = new Map(allProjects.map((p) => [p.id, p.shop]));
+    const enriched = data.map((i) => ({
+      ...i,
+      shop: i.shop || projShopMap.get(i.projectId) || 'Weaves',
+    }));
+    return filterByShopScope(enriched);
+  }
   return filterByShopScope(data);
 };
 export const addInstallation = async (installation: Omit<Installation, 'id'>): Promise<Installation> => {

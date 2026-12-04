@@ -231,6 +231,28 @@ export type InstallationAssignee = {
   name: string;
 };
 
+export type InstallationPhoto = {
+  id: string;
+  url: string;
+  caption?: string;
+  uploadedBy?: string;
+  stepId?: string;
+  kind?: 'COMPLETED' | 'PENDING' | 'SITE';
+  createdAt?: string;
+};
+
+export type InstallationChecklistStep = {
+  id: string;
+  order: number;
+  title: string;
+  instructions?: string;
+  status: 'PENDING' | 'COMPLETED';
+  installerNotes?: string;
+  photos?: InstallationPhoto[];
+  updatedBy?: string;
+  updatedAt?: string;
+};
+
 export type InstallationStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'PENDING' | 'COMPLETED' | 'RESCHEDULED';
 export type Installation = {
   id: string;
@@ -248,6 +270,8 @@ export type Installation = {
   status: InstallationStatus;
   notes?: string;
   pendingNotes?: string;
+  checklist?: InstallationChecklistStep[];
+  siteImages?: InstallationPhoto[];
   completedAt?: string;
   createdAt?: string;
   updatedAt?: string;

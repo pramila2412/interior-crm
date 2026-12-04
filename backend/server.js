@@ -312,6 +312,27 @@ const createRoutes = (Model, path) => {
             actorName: updated.assigneeName || 'Installation Team'
           });
         }
+        if (Array.isArray(patchBody.checklist) && updated.projectId) {
+          const total = patchBody.checklist.length;
+          const done = patchBody.checklist.filter(c => c.status === 'COMPLETED').length;
+          const prevDone = (oldDoc.checklist || []).filter(c => c.status === 'COMPLETED').length;
+          if (done !== prevDone) {
+            await pushProjectTimeline(updated.projectId, {
+              type: 'INSTALLATION',
+              title: 'Installation Step Progress',
+              content: `${done}/${total} installation work steps marked completed.`,
+              actorName: updated.assigneeName || 'Installation Team'
+            });
+          }
+        }
+        if (Array.isArray(patchBody.siteImages) && patchBody.siteImages.length > (oldDoc.siteImages?.length || 0) && updated.projectId) {
+          await pushProjectTimeline(updated.projectId, {
+            type: 'INSTALLATION',
+            title: 'Installation Site Photo Uploaded',
+            content: `Uploaded ${patchBody.siteImages.length - (oldDoc.siteImages?.length || 0)} site photo(s) (${updated.status}).`,
+            actorName: updated.assigneeName || 'Installation Team'
+          });
+        }
       }
 
       // BUSINESS LOGIC PIPELINE
